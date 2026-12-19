@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Build with Windows' own .NET 4 C# compiler, from WSL.
+#   ./build.sh          -> bin/er-build-bot.exe
+#   ./build.sh test     -> bin/tests.exe, then runs it (exit code = failures)
+#   ./build.sh probe    -> bin/offset-probe.exe
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p bin
+mode="${1:-main}"
+win() { wslpath -w "$1"; }
+
+csc() { # csc <out.exe> <files...>
+  local out="$1"; shift
+  local args="/nologo /optimize /platform:x64 /r:System.Web.Extensions.dll /out:'$(win "$out")'"
+  if [ -f data/names.json ]; then args="$args /resource:'$(win data/names.json)',names.json"; fi
+  for f in "$@"; do args="$args '$(win "$f")'"; done
+  powershell.exe -NoProfile -Command "& \"\$env:WINDIR\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe\" $args; exit \$LASTEXITCODE" | tr -d '\r'
+}
+
+case "$mode" in
+  main)  csc bin/er-build-bot.exe src/*.cs ;;
+  test)
+    files=(); for f in src/*.cs; do [ "$f" = src/Program.cs ] || files+=("$f"); done
+    csc bin/tests.exe "${files[@]}" tests/*.cs
+    powershell.exe -NoProfile -Command "Set-Location '$(win .)'; & '$(win bin/tests.exe)'; exit \$LASTEXITCODE" | tr -d '\r' ;;
+  probe) csc bin/offset-probe.exe src/Mem.cs probes/OffsetProbe.cs ;;
+  *) echo "usage: $0 [main|test|probe]" >&2; exit 2 ;;
+esac

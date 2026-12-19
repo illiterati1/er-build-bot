@@ -1,0 +1,8 @@
+bin/
+*.exe
+token.json
+token.json.tmp
+config.ini
+docs/superpowers/
+.superpowers/
+__pycache__/

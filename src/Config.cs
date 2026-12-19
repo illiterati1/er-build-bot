@@ -1,0 +1,68 @@
+// config.ini: key = value lines; ';' or '#' starts a comment line. Keys are case-insensitive.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+public class Config {
+    public static readonly string[] KnownSections = {
+        "name", "level", "stats", "weapons", "armor", "talismans", "tears", "ammo", "spells", "great_rune" };
+    public const string DefaultShow = "level, stats, weapons, armor, talismans, tears";
+
+    public string Channel = "";
+    public string Command = "!build";
+    public int CooldownSeconds = 30;
+    public bool ModsOnly = false;
+    public List<string> Show = ParseShow(DefaultShow, null);
+    public bool MarkActive = false;
+    public string ClientId = "";
+    public List<string> Warnings = new List<string>();
+
+    public static Config Load(string path) { return Parse(File.ReadAllText(path)); }
+
+    public static Config Parse(string text) {
+        var c = new Config();
+        foreach (var raw in text.Split('\n')) {
+            var line = raw.Trim();
+            if (line == "" || line.StartsWith(";") || line.StartsWith("#")) continue;
+            int eq = line.IndexOf('=');
+            if (eq < 0) { c.Warnings.Add("Ignoring line without '=': " + line); continue; }
+            string key = line.Substring(0, eq).Trim().ToLowerInvariant(), val = line.Substring(eq + 1).Trim();
+            switch (key) {
+                case "channel": c.Channel = val.TrimStart('#').ToLowerInvariant(); break;
+                case "command": if (val != "") c.Command = val; break;
+                case "cooldown":
+                    int n;
+                    if (int.TryParse(val, out n) && n >= 0) c.CooldownSeconds = n;
+                    else c.Warnings.Add("cooldown must be a whole number of seconds, got '" + val + "'; using 30");
+                    break;
+                case "mods_only": c.ModsOnly = Bool(val, false, key, c.Warnings); break;
+                case "mark_active": c.MarkActive = Bool(val, false, key, c.Warnings); break;
+                case "show": c.Show = ParseShow(val, c.Warnings); break;
+                case "client_id": c.ClientId = val; break;
+                default: c.Warnings.Add("Unknown setting '" + key + "' ignored"); break;
+            }
+        }
+        return c;
+    }
+
+    static List<string> ParseShow(string val, List<string> warnings) {
+        var list = new List<string>();
+        foreach (var part in val.Split(',')) {
+            var s = part.Trim().ToLowerInvariant();
+            if (s == "") continue;
+            if (!KnownSections.Contains(s)) { if (warnings != null) warnings.Add("Unknown section '" + s + "' in show= skipped"); continue; }
+            if (!list.Contains(s)) list.Add(s);
+        }
+        return list;
+    }
+
+    static bool Bool(string val, bool def, string key, List<string> warnings) {
+        switch (val.ToLowerInvariant()) {
+            case "true": case "yes": case "1": case "on": return true;
+            case "false": case "no": case "0": case "off": return false;
+        }
+        warnings.Add(key + " must be true or false, got '" + val + "'; using " + (def ? "true" : "false"));
+        return def;
+    }
+}
