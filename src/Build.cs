@@ -30,3 +30,12 @@ public class Build {
         return null;
     }
 }
+
+/// <summary>Result of reading the build from the game.</summary>
+public enum ReadStatus { Ok, NotRunning, NoCharacter, Unsupported }
+
+public class BuildResult {
+    public ReadStatus Status;
+    public Build Build;      // set when Status == Ok
+    public string Detail;    // console-only explanation
+}
