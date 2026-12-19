@@ -18,6 +18,7 @@ class FakeHttp : IHttp {
     public int Count(string url) { return Calls.Count(c => c == url); }
     string Next(string url, out int status) {
         Calls.Add(url);
+        if (Script.ContainsKey(url) && Script[url].Count > 0 && Script[url].Peek().Status == -1) { Script[url].Dequeue(); throw new IOException("net down"); }
         if (!Script.ContainsKey(url) || Script[url].Count == 0) throw new Exception("unscripted call " + url);
         var r = Script[url].Dequeue();
         status = r.Status;
@@ -188,6 +189,36 @@ public static class AuthTests {
             try { Make(h, new TokenStore(path), new List<string>(), new List<int>()).GetValidToken(); }
             catch (Exception) { threw = true; }
             T.True(threw, "gives up");
+        } finally { File.Delete(path); }
+    }
+
+    public static void Test_TokenStore_PrefersValidTmpAfterCrash() {
+        string path = TmpPath(); var store = new TokenStore(path);
+        try {
+            store.Save(new Token { AccessToken = "A-OLD", RefreshToken = "R-OLD", ExpiresUtc = Now, Login = "me" });
+            File.WriteAllText(path + ".tmp", "{\"access_token\":\"A-NEW\",\"refresh_token\":\"R-NEW\",\"login\":\"me\",\"expires_utc\":\"2026-12-19T13:00:00.0000000Z\"}");
+            var t = store.Load();
+            T.Eq("R-NEW", t.RefreshToken, "tmp preferred");
+            T.True(!File.Exists(path + ".tmp"), "tmp promoted");
+            T.Eq("R-NEW", new TokenStore(path).Load().RefreshToken, "main now holds new pair");
+            File.WriteAllText(path + ".tmp", "{garbage");
+            T.Eq("R-NEW", store.Load().RefreshToken, "garbage tmp ignored");
+            T.True(!File.Exists(path + ".tmp"), "garbage tmp deleted");
+        } finally { File.Delete(path); File.Delete(path + ".tmp"); }
+    }
+
+    public static void Test_Auth_DeviceFlowSurvivesNetworkBlip() {
+        var h = new FakeHttp();
+        h.On(Dev, 200, "{\"device_code\":\"DEVCODE\",\"expires_in\":1800,\"interval\":5,\"user_code\":\"ABCDEFGH\",\"verification_uri\":\"https://x\"}");
+        h.On(Tok, -1, null);
+        h.On(Tok, 200, "{\"access_token\":\"ACCESS-DEV\",\"expires_in\":14000,\"refresh_token\":\"REFRESH-DEV\"}");
+        h.On(Val, 200, "{\"login\":\"streamer\",\"expires_in\":14000}");
+        var sleeps = new List<int>();
+        string path = TmpPath();
+        try {
+            var t = Make(h, new TokenStore(path), new List<string>(), sleeps).GetValidToken();
+            T.Eq("ACCESS-DEV", t.AccessToken, "signed in after blip");
+            T.Eq(2, sleeps.Count, "retried on next interval");
         } finally { File.Delete(path); }
     }
 }

@@ -23,6 +23,8 @@ public interface IChat {
     ChatMessage Receive(int timeoutMs); // null on timeout
     void Send(string text);
     event Action Disconnected;
+    // True if the most recent Disconnected was an auth failure (caller should refresh the token).
+    bool LastDisconnectWasAuthFailure { get; }
 }
 
 public class ParsedLine {
@@ -162,8 +164,8 @@ public class TwitchChat : IChat {
     int generation;
 
     public event Action Disconnected;
-    // True if the most recent Disconnected was caused by an auth failure NOTICE (caller should refresh the token).
-    public volatile bool LastDisconnectWasAuthFailure;
+    volatile bool lastAuthFail;
+    public bool LastDisconnectWasAuthFailure { get { return lastAuthFail; } }
 
     public TwitchChat(string channel, Func<Token> token) {
         this.channel = channel.TrimStart('#').ToLowerInvariant();
@@ -174,7 +176,7 @@ public class TwitchChat : IChat {
 
     public void Connect() {
         Close();
-        LastDisconnectWasAuthFailure = false;
+        lastAuthFail = false;
         var tok = token();
         int gen = Interlocked.Increment(ref generation);
         inbox = new BlockingCollection<ChatMessage>();
@@ -213,7 +215,7 @@ public class TwitchChat : IChat {
     void Drop(int gen, bool authFailure) {
         if (gen != Volatile.Read(ref generation) || !connected) return;   // stale connection or already dropped
         connected = false;
-        LastDisconnectWasAuthFailure = authFailure;
+        lastAuthFail = authFailure;
         try { ssl.Close(); tcp.Close(); } catch (Exception) { }
         var h = Disconnected;
         if (h != null) h();

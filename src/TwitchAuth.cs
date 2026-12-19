@@ -66,10 +66,25 @@ public class TokenStore {
     public TokenStore(string path) { this.path = path; }
 
     public Token Load() {
-        try { if (File.Exists(path + ".tmp")) File.Delete(path + ".tmp"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        if (!File.Exists(path)) return null;
+        // A valid .tmp is the newer pair from a crash between write and replace: promote it.
+        string tmp = path + ".tmp";
+        if (File.Exists(tmp)) {
+            var t = Read(tmp);
+            if (t != null) {
+                try {
+                    if (File.Exists(path)) File.Replace(tmp, path, null);
+                    else File.Move(tmp, path);
+                } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                return t;
+            }
+            try { File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+        return File.Exists(path) ? Read(path) : null;
+    }
+
+    static Token Read(string file) {
         try {
-            var d = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(path)) as Dictionary<string, object>;
+            var d = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(file)) as Dictionary<string, object>;
             if (d == null) return null;
             var t = new Token();
             t.AccessToken = Str(d, "access_token");
@@ -201,7 +216,10 @@ public class TwitchAuth {
             p["scopes"] = Scopes;
             p["device_code"] = deviceCode;
             p["grant_type"] = "urn:ietf:params:oauth:grant-type:device_code";
-            string r = http.PostForm(TokenUrl, p, out status);
+            string r;
+            try { r = http.PostForm(TokenUrl, p, out status); }
+            catch (IOException) { continue; }       // transient network failure: retry next interval
+            catch (WebException) { continue; }
             if (status == 200) {
                 var t = ParseToken(r);
                 store.Save(t);
