@@ -1,0 +1,247 @@
+// Twitch sign-in: Device Code flow (public client, no secret), refresh, validate, token storage.
+// Tokens are never passed to `say` or put in exception messages.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Text;
+using System.Web.Script.Serialization;
+
+public interface IHttp {
+    // Returns the response body; non-2xx statuses are returned, not thrown.
+    string PostForm(string url, IDictionary<string, string> form, out int status);
+    string Get(string url, string bearer, out int status);
+}
+
+public class WebHttp : IHttp {
+    public WebHttp() { ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12; }
+
+    public string PostForm(string url, IDictionary<string, string> form, out int status) {
+        var sb = new StringBuilder();
+        foreach (var kv in form) {
+            if (sb.Length > 0) sb.Append('&');
+            sb.Append(Uri.EscapeDataString(kv.Key)).Append('=').Append(Uri.EscapeDataString(kv.Value));
+        }
+        var req = (HttpWebRequest)WebRequest.Create(url);
+        req.Method = "POST";
+        req.ContentType = "application/x-www-form-urlencoded";
+        req.Timeout = 20000;
+        byte[] body = Encoding.UTF8.GetBytes(sb.ToString());
+        req.ContentLength = body.Length;
+        using (var s = req.GetRequestStream()) s.Write(body, 0, body.Length);
+        return Read(req, out status);
+    }
+
+    public string Get(string url, string bearer, out int status) {
+        var req = (HttpWebRequest)WebRequest.Create(url);
+        req.Timeout = 20000;
+        if (bearer != null) req.Headers["Authorization"] = "OAuth " + bearer;
+        return Read(req, out status);
+    }
+
+    static string Read(HttpWebRequest req, out int status) {
+        HttpWebResponse resp;
+        try { resp = (HttpWebResponse)req.GetResponse(); }
+        catch (WebException e) {
+            resp = e.Response as HttpWebResponse;
+            if (resp == null) throw new IOException("Network error talking to Twitch: " + e.Status);
+        }
+        using (resp) {
+            status = (int)resp.StatusCode;
+            using (var r = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) return r.ReadToEnd();
+        }
+    }
+}
+
+public class Token {
+    public string AccessToken = "";
+    public string RefreshToken = "";
+    public DateTime ExpiresUtc;
+    public string Login = "";
+}
+
+public class TokenStore {
+    readonly string path;
+    public TokenStore(string path) { this.path = path; }
+
+    public Token Load() {
+        try { if (File.Exists(path + ".tmp")) File.Delete(path + ".tmp"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        if (!File.Exists(path)) return null;
+        try {
+            var d = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(path)) as Dictionary<string, object>;
+            if (d == null) return null;
+            var t = new Token();
+            t.AccessToken = Str(d, "access_token");
+            t.RefreshToken = Str(d, "refresh_token");
+            t.Login = Str(d, "login");
+            t.ExpiresUtc = DateTime.Parse(Str(d, "expires_utc"), null, System.Globalization.DateTimeStyles.RoundtripKind).ToUniversalTime();
+            if (t.AccessToken == "" && t.RefreshToken == "") return null;
+            return t;
+        } catch (Exception) { return null; }
+    }
+
+    static string Str(Dictionary<string, object> d, string k) {
+        object v;
+        return d.TryGetValue(k, out v) && v != null ? v.ToString() : "";
+    }
+
+    public void Save(Token t) {
+        var d = new Dictionary<string, object>();
+        d["access_token"] = t.AccessToken;
+        d["refresh_token"] = t.RefreshToken;
+        d["login"] = t.Login;
+        d["expires_utc"] = t.ExpiresUtc.ToUniversalTime().ToString("o");
+        string tmp = path + ".tmp";
+        File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(d), new UTF8Encoding(false));
+        if (File.Exists(path)) File.Replace(tmp, path, null);
+        else File.Move(tmp, path);
+    }
+}
+
+public class TwitchAuth {
+    public const string DefaultClientId = "REPLACE_WITH_REGISTERED_CLIENT_ID";
+    const string Scopes = "chat:read chat:edit";
+    const string DeviceUrl = "https://id.twitch.tv/oauth2/device";
+    const string TokenUrl = "https://id.twitch.tv/oauth2/token";
+    const string ValidateUrl = "https://id.twitch.tv/oauth2/validate";
+
+    readonly IHttp http;
+    readonly TokenStore store;
+    readonly string clientId;
+    readonly Action<string> say;
+    readonly Action<int> sleepSeconds;
+    readonly Func<DateTime> now;
+
+    // Opens the verification page; replaceable so tests never launch a browser.
+    public Action<string> OpenUrl = delegate(string url) {
+        try { Process.Start(url); } catch (Exception) { }
+    };
+
+    // clientId: pass Config.ClientId ("" falls back to DefaultClientId). now: injectable UTC clock (default DateTime.UtcNow).
+    public TwitchAuth(IHttp http, TokenStore store, string clientId, Action<string> say, Action<int> sleepSeconds, Func<DateTime> now = null) {
+        this.http = http; this.store = store; this.say = say; this.sleepSeconds = sleepSeconds;
+        this.clientId = string.IsNullOrEmpty(clientId) ? DefaultClientId : clientId;
+        this.now = now ?? (() => DateTime.UtcNow);
+    }
+
+    public Token GetValidToken() {
+        CheckClientId();
+        var t = store.Load();
+        if (t != null && t.RefreshToken != "" && t.ExpiresUtc <= now().AddMinutes(5)) t = TryRefresh(t);
+        if (t != null) {
+            if (Validate(t)) return t;
+            t = TryRefresh(t);               // token revoked or expired early
+            if (t != null && Validate(t)) return t;
+        }
+        return DeviceFlow();
+    }
+
+    public Token ForceRefresh() {
+        CheckClientId();
+        var t = store.Load();
+        if (t != null) t = TryRefresh(t);
+        if (t != null && Validate(t)) return t;
+        return DeviceFlow();
+    }
+
+    void CheckClientId() {
+        if (clientId == DefaultClientId) {
+            say("No Twitch client_id set. Register a Twitch application (public client) and put client_id = ... in config.ini.");
+            throw new InvalidOperationException("Twitch client_id is not configured.");
+        }
+    }
+
+    // Returns the refreshed (and saved) token, or null if the refresh token is rejected.
+    Token TryRefresh(Token old) {
+        if (old.RefreshToken == "") return null;
+        var form = new Dictionary<string, string>();
+        form["grant_type"] = "refresh_token";
+        form["refresh_token"] = old.RefreshToken;
+        form["client_id"] = clientId;
+        int status;
+        string body = http.PostForm(TokenUrl, form, out status);
+        if (status == 400 || status == 401) return null;
+        if (status != 200) throw new IOException("Twitch token refresh failed (HTTP " + status + ").");
+        var t = ParseToken(body);
+        t.Login = old.Login;
+        store.Save(t);   // one-time-use refresh token: persist before anything else
+        return t;
+    }
+
+    bool Validate(Token t) {
+        int status;
+        string body = http.Get(ValidateUrl, t.AccessToken, out status);
+        if (status == 401) return false;
+        if (status != 200) throw new IOException("Twitch token validation failed (HTTP " + status + ").");
+        var d = Parse(body);
+        t.Login = Str(d, "login");
+        store.Save(t);
+        return true;
+    }
+
+    Token DeviceFlow() {
+        var form = new Dictionary<string, string>();
+        form["client_id"] = clientId;
+        form["scopes"] = Scopes;
+        int status;
+        string body = http.PostForm(DeviceUrl, form, out status);
+        if (status != 200) throw new IOException("Twitch device code request failed (HTTP " + status + "): " + Message(body));
+        var d = Parse(body);
+        string deviceCode = Str(d, "device_code"), userCode = Str(d, "user_code"), uri = Str(d, "verification_uri");
+        int interval = Math.Max(1, Num(d, "interval", 5)), expires = Num(d, "expires_in", 1800);
+        say("Sign in to Twitch: open " + uri + " and enter code " + userCode);
+        OpenUrl(uri);
+        int waited = 0;
+        while (waited < expires) {
+            sleepSeconds(interval);
+            waited += interval;
+            var p = new Dictionary<string, string>();
+            p["client_id"] = clientId;
+            p["scopes"] = Scopes;
+            p["device_code"] = deviceCode;
+            p["grant_type"] = "urn:ietf:params:oauth:grant-type:device_code";
+            string r = http.PostForm(TokenUrl, p, out status);
+            if (status == 200) {
+                var t = ParseToken(r);
+                store.Save(t);
+                if (!Validate(t)) throw new IOException("Twitch rejected the new token.");
+                return t;
+            }
+            string msg = Message(r);
+            if (msg.IndexOf("authorization_pending", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+            if (msg.IndexOf("slow_down", StringComparison.OrdinalIgnoreCase) >= 0) { interval += 5; continue; }
+            throw new IOException("Twitch sign-in failed (HTTP " + status + "): " + msg);
+        }
+        throw new TimeoutException("Twitch sign-in timed out; run the bot again to get a new code.");
+    }
+
+    Token ParseToken(string body) {
+        var d = Parse(body);
+        var t = new Token();
+        t.AccessToken = Str(d, "access_token");
+        t.RefreshToken = Str(d, "refresh_token");
+        t.ExpiresUtc = now().AddSeconds(Num(d, "expires_in", 0));
+        if (t.AccessToken == "") throw new IOException("Twitch reply had no access token.");
+        return t;
+    }
+
+    static Dictionary<string, object> Parse(string body) {
+        try {
+            var d = new JavaScriptSerializer().DeserializeObject(body) as Dictionary<string, object>;
+            if (d != null) return d;
+        } catch (Exception) { }
+        return new Dictionary<string, object>();
+    }
+    static string Message(string body) { return Str(Parse(body), "message"); }
+    static string Str(Dictionary<string, object> d, string k) {
+        object v;
+        return d.TryGetValue(k, out v) && v != null ? v.ToString() : "";
+    }
+    static int Num(Dictionary<string, object> d, string k, int dflt) {
+        object v;
+        int n;
+        if (d.TryGetValue(k, out v) && v != null && int.TryParse(v.ToString(), out n)) return n;
+        return dflt;
+    }
+}
