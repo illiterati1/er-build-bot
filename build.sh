@@ -18,7 +18,8 @@ csc() { # csc <out.exe> <files...>
 }
 
 case "$mode" in
-  main)  csc bin/er-build-bot.exe src/*.cs ;;
+  main)  csc bin/er-build-bot.exe src/*.cs
+         [ -f config.example.ini ] && cp config.example.ini bin/ ;;
   test)
     files=(); for f in src/*.cs; do [ "$f" = src/Program.cs ] || files+=("$f"); done
     exe="bin/tests-$$.exe"   # per run, so parallel runs don't fight over a locked exe

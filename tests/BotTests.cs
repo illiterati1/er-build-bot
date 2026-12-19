@@ -165,4 +165,53 @@ public static class BotTests {
         T.Eq(1, refreshes, "refresh once per drop even with failing connects; throwing refresh doesn't stop the loop");
         T.Eq(4, chat.Connects, "kept reconnecting");
     }
+
+    public static void Test_Bot_ImmediateDropsBackOff() {
+        var chat = new FakeChat();
+        var sleeps = new List<int>();
+        Bot bot = null;
+        bot = MakeBot(new Config(), chat, NotRunning, delegate() { return T0; }, delegate(int s) { sleeps.Add(s); }, null);
+        chat.OnConnect = delegate(int n) { if (n == 5) bot.Stop(); else chat.OnReceive = delegate() { chat.Drop(); }; };
+        bot.Run();
+        T.Eq("1,2,4,8", string.Join(",", sleeps.Select(s => s.ToString()).ToArray()), "backoff keeps growing");
+    }
+
+    public static void Test_Bot_StableConnectionResetsBackoff() {
+        var chat = new FakeChat();
+        var sleeps = new List<int>();
+        var now = T0;
+        Bot bot = null;
+        bot = MakeBot(new Config(), chat, NotRunning, delegate() { return now; }, delegate(int s) { sleeps.Add(s); }, null);
+        chat.OnConnect = delegate(int n) {
+            if (n == 5) bot.Stop();
+            else chat.OnReceive = delegate() { if (n == 3) now = now.AddSeconds(31); chat.Drop(); };
+        };
+        bot.Run();
+        // drops after connects 1,2 immediate (1,2); connect 3 stable -> reset (1); connect 4 immediate (2)
+        T.Eq("1,2,1,2", string.Join(",", sleeps.Select(s => s.ToString()).ToArray()), "reset after stable");
+    }
+
+    public static void Test_Bot_RepeatedAuthFailureRefreshesOnlyOnce() {
+        var chat = new FakeChat();
+        int refreshes = 0;
+        Bot bot = null;
+        bot = MakeBot(new Config(), chat, NotRunning, delegate() { return T0; }, delegate(int s) { }, delegate() { refreshes++; });
+        chat.AuthFail = true;
+        chat.OnConnect = delegate(int n) { if (n == 5) bot.Stop(); else chat.OnReceive = delegate() { chat.Drop(); }; };
+        bot.Run();
+        T.Eq(1, refreshes, "one refresh per failure streak");
+    }
+
+    public static void Test_Bot_FormatterExceptionGivesShortReply() {
+        var chat = new FakeChat();
+        var logs = new List<string>();
+        var bad = new Build(); bad.Stats = null;
+        var bot = MakeBot(new Config(), chat, delegate() { return new BuildResult { Status = ReadStatus.Ok, Build = bad }; },
+            delegate() { return T0; }, delegate(int s) { }, null, delegate(string s) { logs.Add(s); });
+        chat.Inbox.Add(Msg("!build"));
+        bot.RunOnce(0);
+        T.Eq(1, chat.Sent.Count, "one reply");
+        T.Eq("Couldn't read the build right now.", chat.Sent[0], "text");
+        T.True(logs.Any(l => l.StartsWith("Formatter failed")), "logged");
+    }
 }
