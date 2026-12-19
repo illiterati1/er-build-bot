@@ -25,6 +25,8 @@ public interface IChat {
     event Action Disconnected;
     // True if the most recent Disconnected was an auth failure (caller should refresh the token).
     bool LastDisconnectWasAuthFailure { get; }
+    // Token-free reason for the most recent disconnect (for console logging).
+    string LastDisconnectReason { get; }
 }
 
 public class ParsedLine {
@@ -166,6 +168,8 @@ public class TwitchChat : IChat {
     public event Action Disconnected;
     volatile bool lastAuthFail;
     public bool LastDisconnectWasAuthFailure { get { return lastAuthFail; } }
+    volatile string lastReason = "";
+    public string LastDisconnectReason { get { return lastReason; } }
 
     public TwitchChat(string channel, Func<Token> token) {
         this.channel = channel.TrimStart('#').ToLowerInvariant();
@@ -203,19 +207,23 @@ public class TwitchChat : IChat {
             while ((line = reader.ReadLine()) != null) {
                 var p = Irc.Parse(line);
                 if (p.Command == "PING") { RawSend("PONG :" + (p.Params.Count > 0 ? p.Params[0] : "tmi.twitch.tv")); continue; }
-                if (p.Command == "RECONNECT") { Drop(gen, false); return; }
-                if (Irc.IsAuthFailure(p)) { Drop(gen, true); return; }
+                if (p.Command == "RECONNECT") { Drop(gen, false, "RECONNECT from server"); return; }
+                if (Irc.IsAuthFailure(p)) { Drop(gen, true, "auth failed"); return; }
                 var m = Irc.ToChatMessage(p);
                 if (m != null) box.Add(m);
             }
-        } catch (Exception) { }
-        Drop(gen, false);   // EOF or read error
+        } catch (Exception e) {
+            Drop(gen, false, "socket closed: " + e.GetType().Name + ": " + e.Message);
+            return;
+        }
+        Drop(gen, false, "socket closed: end of stream");
     }
 
-    void Drop(int gen, bool authFailure) {
+    void Drop(int gen, bool authFailure, string reason) {
         if (gen != Volatile.Read(ref generation) || !connected) return;   // stale connection or already dropped
         connected = false;
         lastAuthFail = authFailure;
+        lastReason = reason;
         try { ssl.Close(); tcp.Close(); } catch (Exception) { }
         var h = Disconnected;
         if (h != null) h();

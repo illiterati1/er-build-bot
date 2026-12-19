@@ -1,0 +1,114 @@
+// Command gate and the bot loop: answer !build, reconnect with backoff.
+using System;
+using System.Collections.Generic;
+
+public class CommandGate {
+    readonly Config cfg;
+    readonly Func<DateTime> now;
+    DateTime? lastAnswered;
+
+    public CommandGate(Config c, Func<DateTime> now) { cfg = c; this.now = now; }
+
+    // True if this message should be answered; records it as answered (cooldown starts).
+    public bool Allow(ChatMessage m) {
+        string t = (m.Text ?? "").Trim();
+        string cmd = cfg.Command;
+        bool match = t.Equals(cmd, StringComparison.OrdinalIgnoreCase)
+            || t.StartsWith(cmd + " ", StringComparison.OrdinalIgnoreCase);
+        if (!match) return false;
+        if (cfg.ModsOnly && !m.IsMod && !m.IsBroadcaster) return false;
+        var n = now();
+        if (lastAnswered.HasValue && (n - lastAnswered.Value).TotalSeconds < cfg.CooldownSeconds) return false;
+        lastAnswered = n;
+        return true;
+    }
+}
+
+public class Bot {
+    public const string MsgNotRunning = "Elden Ring isn't running right now.";
+    public const string MsgNoCharacter = "No character loaded right now.";
+    public const string MsgUnsupported = "This game version isn't supported yet \u2014 check for a bot update.";
+
+    readonly Config cfg;
+    readonly IChat chat;
+    readonly Func<BuildResult> read;
+    readonly Names names;
+    readonly Func<DateTime> now;
+    readonly Action<int> sleepSeconds;
+    readonly Action refreshToken;
+    readonly Action<string> log;
+    readonly CommandGate gate;
+    volatile bool dropped, stopped;
+
+    // refreshToken: called once per auth-failure disconnect (may be null). log: console line sink (never given tokens).
+    public Bot(Config c, IChat chat, Func<BuildResult> read, Names n, Func<DateTime> now, Action<int> sleepSeconds,
+               Action refreshToken = null, Action<string> log = null) {
+        cfg = c; this.chat = chat; this.read = read; names = n; this.now = now; this.sleepSeconds = sleepSeconds;
+        this.refreshToken = refreshToken; this.log = log ?? Console.WriteLine;
+        gate = new CommandGate(c, now);
+        chat.Disconnected += delegate() { dropped = true; };
+    }
+
+    public void Stop() { stopped = true; }
+
+    public void RunOnce(int timeoutMs) {
+        var m = chat.Receive(timeoutMs);
+        if (m == null || !gate.Allow(m)) return;
+        Answer(m);
+    }
+
+    void Answer(ChatMessage m) {
+        BuildResult r;
+        try { r = read(); }
+        catch (Exception e) {
+            log("Reader failed: " + e);
+            r = new BuildResult { Status = ReadStatus.NotRunning, Detail = e.Message };
+        }
+        var parts = new List<string>();
+        ReadStatus status = r == null ? ReadStatus.NotRunning : r.Status;
+        if (status == ReadStatus.Ok && r.Build == null) status = ReadStatus.NoCharacter;
+        switch (status) {
+            case ReadStatus.Ok: parts = Formatter.Format(r.Build, names, cfg); break;
+            case ReadStatus.NoCharacter: parts.Add(MsgNoCharacter); break;
+            case ReadStatus.Unsupported: parts.Add(MsgUnsupported); break;
+            default: parts.Add(MsgNotRunning); break;
+        }
+        try { foreach (var p in parts) chat.Send(p); }
+        catch (Exception e) { log("Send failed: " + e.Message); }
+        string detail = r != null && !string.IsNullOrEmpty(r.Detail) ? " (" + r.Detail + ")" : "";
+        log(now().ToLocalTime().ToString("HH:mm:ss") + " " + m.User + " \u2192 " + status + ", " + parts.Count + " messages" + detail);
+    }
+
+    public void Run() {
+        int backoff = 1;
+        bool reconnecting = false;
+        while (!stopped) {
+            if (reconnecting) {
+                sleepSeconds(backoff);
+                backoff = Math.Min(60, backoff * 2);
+                if (stopped) break;
+            }
+            try {
+                dropped = false;
+                chat.Connect();
+            } catch (Exception e) {
+                log("Connect failed: " + e.Message);
+                reconnecting = true;
+                continue;
+            }
+            if (stopped) break;
+            backoff = 1;
+            reconnecting = false;
+            while (!dropped && !stopped) {
+                try { RunOnce(1000); } catch (Exception e) { log("Error: " + e.Message); }
+            }
+            if (stopped) break;
+            log("Disconnected from Twitch: " + chat.LastDisconnectReason + "; reconnecting.");
+            reconnecting = true;
+            if (chat.LastDisconnectWasAuthFailure && refreshToken != null) {
+                try { refreshToken(); }
+                catch (Exception e) { log("Token refresh failed: " + e.Message); }
+            }
+        }
+    }
+}
