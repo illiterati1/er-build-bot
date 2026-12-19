@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build with Windows' own .NET 4 C# compiler, from WSL.
 #   ./build.sh          -> bin/er-build-bot.exe
-#   ./build.sh test     -> bin/tests.exe, then runs it (exit code = failures)
+#   ./build.sh test     -> builds bin/tests-<pid>.exe, runs it (exit code = failures), deletes it
 #   ./build.sh probe    -> bin/offset-probe.exe
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -21,8 +21,10 @@ case "$mode" in
   main)  csc bin/er-build-bot.exe src/*.cs ;;
   test)
     files=(); for f in src/*.cs; do [ "$f" = src/Program.cs ] || files+=("$f"); done
-    csc bin/tests.exe "${files[@]}" tests/*.cs
-    powershell.exe -NoProfile -Command "Set-Location '$(win .)'; & '$(win bin/tests.exe)'; exit \$LASTEXITCODE" | tr -d '\r' ;;
+    exe="bin/tests-$$.exe"   # per run, so parallel runs don't fight over a locked exe
+    trap 'rm -f "$exe"' EXIT
+    csc "$exe" "${files[@]}" tests/*.cs
+    powershell.exe -NoProfile -Command "Set-Location '$(win .)'; & '$(win "$exe")'; exit \$LASTEXITCODE" | tr -d '\r' ;;
   probe) csc bin/offset-probe.exe src/Mem.cs probes/OffsetProbe.cs ;;
   *) echo "usage: $0 [main|test|probe]" >&2; exit 2 ;;
 esac

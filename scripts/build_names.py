@@ -4,7 +4,7 @@ Build data/names.json: display names for the item IDs the bot reads from game me
   - weapons, armor, talismans, ashes: copied from the stat calculator's public/saveItems.json
     (weapons are keyed by base ID, without affinity and upgrade level; they include arrows and bolts)
   - goods: EquipParamGoods ID -> name, only for spells (IDs with a row in Magic.param),
-    Great Runes and Physick tears (by name: "Great Rune" / "Tear", see is_wanted below)
+    Great Runes and Physick tears (by name: contains "Great Rune" or ends with "tear", see is_wanted)
 
 Usage (dev only; the output is committed and embedded in the exe):
   python3 -I scripts/build_names.py <stat-calculator dir> <ELDEN RING Game dir> <Paramdex ER dir>
@@ -38,7 +38,7 @@ def main():
     def is_wanted(goods_id, name):
         if goods_id in spell_ids:
             return True
-        return "Great Rune" in name or name.endswith(" Tear")
+        return "Great Rune" in name or name.lower().endswith("tear")  # Crystal/Cracked Tear, Hardtear, Bubbletear
 
     data["goods"] = {
         str(i): name

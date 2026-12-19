@@ -38,7 +38,13 @@ public class Config {
                     break;
                 case "mods_only": c.ModsOnly = Bool(val, false, key, c.Warnings); break;
                 case "mark_active": c.MarkActive = Bool(val, false, key, c.Warnings); break;
-                case "show": c.Show = ParseShow(val, c.Warnings); break;
+                case "show":
+                    c.Show = ParseShow(val, c.Warnings);
+                    if (c.Show.Count == 0) {
+                        c.Warnings.Add("show= has no known sections; using the default: " + DefaultShow);
+                        c.Show = ParseShow(DefaultShow, null);
+                    }
+                    break;
                 case "client_id": c.ClientId = val; break;
                 default: c.Warnings.Add("Unknown setting '" + key + "' ignored"); break;
             }
