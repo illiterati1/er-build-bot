@@ -19,6 +19,12 @@ public class GameReader {
     const int EquipIdsOff = 0x398;  // item IDs: L1 R1 L2 R2 L3 R3, arrow1 bolt1 arrow2 bolt2, 2 unk,
                                     // head chest arms legs, unk, 4 talismans (probe: matches equipment screen)
     const int AmmoIdx = 6, ArmorIdx = 12, TalismanIdx = 17;
+    const int GreatRuneActiveOff = 0xFF;   // byte, 1 after a Rune Arc (probe: 0 -> 1 on activation)
+    const int MagicDataPtrOff = 0x530;     // -> memorized spells at +0x10: (spell ID, -1) pairs, 8 bytes each
+    const int MagicFirstOff = 0x10, MagicSlots = 14;
+    const int GreatRuneOff = 0x5C0;        // item handle 0xB0000000 | goods ID; 0 when none (probe: unequip -> 0)
+    const int TearsOff = 0x694;            // 2 x goods ID with 0x40000000 tag (probe: matched flask)
+    const int PgdReadSize = 0x700;
     const int EquipIdCount = 21;
 
     Mem m;
@@ -53,7 +59,7 @@ public class GameReader {
         if (world == 0 || m.Ptr(world + PlayerChrInsOff) == 0) { detail = "no player character in the world"; return ReadStatus.NoCharacter; }
         long pgd = m.Ptr(m.Ptr(gdm) + 8);
         if (pgd == 0) { detail = "no PlayerGameData"; return ReadStatus.NoCharacter; }
-        var d = m.Read(pgd, 0x400);
+        var d = m.Read(pgd, PgdReadSize);
         if (d == null) { m = null; detail = "PlayerGameData unreadable"; return ReadStatus.NoCharacter; }
 
         var b = new Build();
@@ -76,8 +82,22 @@ public class GameReader {
         for (int i = 0; i < 4; i++) {
             b.Ammo[i] = ids[AmmoIdx + i]; b.Armor[i] = ids[ArmorIdx + i]; b.Talismans[i] = ids[TalismanIdx + i];
         }
+        b.Tears[0] = Id(I(d, TearsOff)); b.Tears[1] = Id(I(d, TearsOff + 4));
+        uint rune = (uint)I(d, GreatRuneOff);
+        b.GreatRune = (rune >> 28) == 0xB ? (int)(rune & 0x0FFFFFFF) : -1;
+        b.GreatRuneActive = d[GreatRuneActiveOff] != 0;
+        b.Spells = ReadSpells(BitConverter.ToInt64(d, MagicDataPtrOff));
         build = b;
         return ReadStatus.Ok;
+    }
+
+    int[] ReadSpells(long magic) {
+        if (magic == 0) return new int[0];
+        var raw = m.Read(magic + MagicFirstOff, MagicSlots * 8);
+        if (raw == null) return new int[0];
+        var ids = new System.Collections.Generic.List<int>();
+        for (int i = 0; i < MagicSlots; i++) { int id = I(raw, i * 8); if (id > 0) ids.Add(id); }
+        return ids.ToArray();
     }
 
     static int I(byte[] d, int off) { return BitConverter.ToInt32(d, off); }

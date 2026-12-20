@@ -22,6 +22,15 @@ public static class OffsetProbe {
     public static int Main(string[] a) {
         m = Mem.Attach();
         if (m == null) { Console.WriteLine("eldenring.exe not running"); return 1; }
+        if (a.Length > 0 && a[0] == "near") { // near <hexaddr>...: 12 i32s from addr-0x10, for each address
+            for (int i = 1; i < a.Length; i++) {
+                long at = Convert.ToInt64(a[i], 16); var b = m.Read(at - 0x10, 48);
+                var sb = new StringBuilder(a[i] + ":");
+                if (b != null) for (int j = 0; j < 48; j += 4) sb.Append(" " + BitConverter.ToInt32(b, j));
+                Console.WriteLine(sb);
+            }
+            return 0;
+        }
         long pgd = Pgd();
         Console.WriteLine("PlayerGameData {0:X}", pgd);
         if (pgd == 0) return 1;
