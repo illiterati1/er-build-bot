@@ -10,6 +10,8 @@ class FakeHttp : IHttp {
     public List<string> Calls = new List<string>();
     public List<IDictionary<string, string>> Forms = new List<IDictionary<string, string>>();
     public List<string> Bearers = new List<string>();
+    public List<string> Methods = new List<string>();
+    public List<string> Bodies = new List<string>();
 
     public void On(string url, int status, string body) {
         if (!Script.ContainsKey(url)) Script[url] = new Queue<Resp>();
@@ -30,6 +32,12 @@ class FakeHttp : IHttp {
     }
     public string Get(string url, string bearer, out int status) {
         Bearers.Add(bearer);
+        return Next(url, out status);
+    }
+    public string Request(string method, string url, string bearer, string jsonBody, out int status) {
+        Methods.Add(method);
+        Bearers.Add(bearer);
+        Bodies.Add(jsonBody);
         return Next(url, out status);
     }
 }
@@ -244,5 +252,47 @@ public static class AuthTests {
 public static class AuthDefaultIdTests {
     public static void Test_Auth_BuiltInClientIdIsUsable() {
         T.True(!TwitchAuth.DefaultClientId.StartsWith("REPLACE") && TwitchAuth.DefaultClientId.Length > 10, "real built-in client ID");
+    }
+}
+
+public static class JsonTests {
+    const string Sample = "{\"items\":[{\"id\":\"a\",\"snippet\":{\"text\":\"hi\"}},{\"id\":\"b\"}],\"pollingIntervalMillis\":5000,\"nextPageToken\":\"tok\",\"live\":true}";
+
+    public static void Test_Json_NestedAndMissing() {
+        var d = Json.Parse(Sample);
+        T.Eq("tok", Json.Str(d, "nextPageToken"), "str");
+        T.Eq(5000, Json.Num(d, "pollingIntervalMillis", 1), "num");
+        T.True(Json.Bool(d, "live"), "bool");
+        var items = Json.Arr(d, "items");
+        T.Eq(2, items.Length, "arr len");
+        var first = (Dictionary<string, object>)items[0];
+        T.Eq("hi", Json.Str(Json.Obj(first, "snippet"), "text"), "nested");
+        T.Eq("", Json.Str(d, "nope"), "missing str");
+        T.Eq(7, Json.Num(d, "nope", 7), "missing num");
+        T.Eq(7, Json.Num(d, "nextPageToken", 7), "mistyped num");
+        T.True(!Json.Bool(d, "nope"), "missing bool");
+        T.True(!Json.Bool(d, "nextPageToken"), "mistyped bool");
+        T.Eq(0, Json.Obj(d, "nope").Count, "missing obj");
+        T.Eq(0, Json.Obj(d, "items").Count, "mistyped obj");
+        T.Eq(0, Json.Arr(d, "nope").Length, "missing arr");
+        T.Eq(0, Json.Arr(d, "live").Length, "mistyped arr");
+        T.Eq(0, Json.Parse("<html>junk").Count, "junk");
+        T.Eq(0, Json.Parse(null).Count, "null");
+        T.Eq(0, Json.Parse("[1,2]").Count, "array root");
+        T.Eq("{\"a\":1}", Json.Serialize(new Dictionary<string, object> { { "a", 1 } }), "serialize");
+    }
+
+    public static void Test_FakeHttp_Request() {
+        var h = new FakeHttp();
+        string url = "https://www.googleapis.com/youtube/v3/x?part=snippet";
+        h.On(url, 403, "{\"error\":1}");
+        int status;
+        string body = ((IHttp)h).Request("POST", url, "BEAR", "{\"k\":2}", out status);
+        T.Eq(403, status, "status");
+        T.Eq("{\"error\":1}", body, "body");
+        T.Eq("POST", h.Methods[0], "method");
+        T.Eq("{\"k\":2}", h.Bodies[0], "sent body");
+        T.Eq("BEAR", h.Bearers[0], "bearer");
+        T.Eq(1, h.Count(url), "call recorded");
     }
 }

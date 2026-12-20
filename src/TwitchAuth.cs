@@ -12,6 +12,8 @@ public interface IHttp {
     // Returns the response body; non-2xx statuses are returned, not thrown.
     string PostForm(string url, IDictionary<string, string> form, out int status);
     string Get(string url, string bearer, out int status);
+    // Bearer-authenticated JSON call; jsonBody may be null (no body). Non-2xx bodies are returned, not thrown.
+    string Request(string method, string url, string bearer, string jsonBody, out int status);
 }
 
 public class WebHttp : IHttp {
@@ -40,12 +42,26 @@ public class WebHttp : IHttp {
         return Read(req, out status);
     }
 
+    public string Request(string method, string url, string bearer, string jsonBody, out int status) {
+        var req = (HttpWebRequest)WebRequest.Create(url);
+        req.Method = method;
+        req.Timeout = 20000;
+        req.Headers["Authorization"] = "Bearer " + bearer;
+        if (jsonBody != null) {
+            req.ContentType = "application/json";
+            byte[] body = Encoding.UTF8.GetBytes(jsonBody);
+            req.ContentLength = body.Length;
+            using (var s = req.GetRequestStream()) s.Write(body, 0, body.Length);
+        }
+        return Read(req, out status);
+    }
+
     static string Read(HttpWebRequest req, out int status) {
         HttpWebResponse resp;
         try { resp = (HttpWebResponse)req.GetResponse(); }
         catch (WebException e) {
             resp = e.Response as HttpWebResponse;
-            if (resp == null) throw new IOException("Network error talking to Twitch: " + e.Status);
+            if (resp == null) throw new IOException("Network error: " + e.Status);
         }
         using (resp) {
             status = (int)resp.StatusCode;
@@ -82,21 +98,16 @@ public class TokenStore {
 
     static Token Read(string file) {
         try {
-            var d = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(file)) as Dictionary<string, object>;
-            if (d == null) return null;
+            var d = Json.Parse(File.ReadAllText(file));
+            if (d.Count == 0) return null;
             var t = new Token();
-            t.AccessToken = Str(d, "access_token");
-            t.RefreshToken = Str(d, "refresh_token");
-            t.Login = Str(d, "login");
-            t.ExpiresUtc = DateTime.Parse(Str(d, "expires_utc"), null, System.Globalization.DateTimeStyles.RoundtripKind).ToUniversalTime();
+            t.AccessToken = Json.Str(d, "access_token");
+            t.RefreshToken = Json.Str(d, "refresh_token");
+            t.Login = Json.Str(d, "login");
+            t.ExpiresUtc = DateTime.Parse(Json.Str(d, "expires_utc"), null, System.Globalization.DateTimeStyles.RoundtripKind).ToUniversalTime();
             if (t.AccessToken == "" && t.RefreshToken == "") return null;
             return t;
         } catch (Exception) { return null; }
-    }
-
-    static string Str(Dictionary<string, object> d, string k) {
-        object v;
-        return d.TryGetValue(k, out v) && v != null ? v.ToString() : "";
     }
 
     public void Save(Token t) {
@@ -106,7 +117,7 @@ public class TokenStore {
         d["login"] = t.Login;
         d["expires_utc"] = t.ExpiresUtc.ToUniversalTime().ToString("o");
         string tmp = path + ".tmp";
-        File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(d), new UTF8Encoding(false));
+        File.WriteAllText(tmp, Json.Serialize(d), new UTF8Encoding(false));
         Promote(tmp, path);
     }
 
@@ -202,8 +213,8 @@ public class TwitchAuth {
         string body = http.Get(ValidateUrl, t.AccessToken, out status);
         if (status == 401) return false;
         if (status != 200) throw new IOException("Twitch token validation failed (HTTP " + status + ").");
-        var d = Parse(body);
-        t.Login = Str(d, "login");
+        var d = Json.Parse(body);
+        t.Login = Json.Str(d, "login");
         store.Save(t);
         return true;
     }
@@ -215,9 +226,9 @@ public class TwitchAuth {
         int status;
         string body = http.PostForm(DeviceUrl, form, out status);
         if (status != 200) throw new IOException("Twitch device code request failed (HTTP " + status + "): " + Message(body));
-        var d = Parse(body);
-        string deviceCode = Str(d, "device_code"), userCode = Str(d, "user_code"), uri = Str(d, "verification_uri");
-        int interval = Math.Max(1, Num(d, "interval", 5)), expires = Num(d, "expires_in", 1800);
+        var d = Json.Parse(body);
+        string deviceCode = Json.Str(d, "device_code"), userCode = Json.Str(d, "user_code"), uri = Json.Str(d, "verification_uri");
+        int interval = Math.Max(1, Json.Num(d, "interval", 5)), expires = Json.Num(d, "expires_in", 1800);
         if (AllowBrowser) {
             say("Sign in to Twitch: open " + uri + " and enter code " + userCode);
             OpenUrl(uri);
@@ -252,31 +263,14 @@ public class TwitchAuth {
     }
 
     Token ParseToken(string body) {
-        var d = Parse(body);
+        var d = Json.Parse(body);
         var t = new Token();
-        t.AccessToken = Str(d, "access_token");
-        t.RefreshToken = Str(d, "refresh_token");
-        t.ExpiresUtc = now().AddSeconds(Num(d, "expires_in", 0));
+        t.AccessToken = Json.Str(d, "access_token");
+        t.RefreshToken = Json.Str(d, "refresh_token");
+        t.ExpiresUtc = now().AddSeconds(Json.Num(d, "expires_in", 0));
         if (t.AccessToken == "") throw new IOException("Twitch reply had no access token.");
         return t;
     }
 
-    static Dictionary<string, object> Parse(string body) {
-        try {
-            var d = new JavaScriptSerializer().DeserializeObject(body) as Dictionary<string, object>;
-            if (d != null) return d;
-        } catch (Exception) { }
-        return new Dictionary<string, object>();
-    }
-    static string Message(string body) { return Str(Parse(body), "message"); }
-    static string Str(Dictionary<string, object> d, string k) {
-        object v;
-        return d.TryGetValue(k, out v) && v != null ? v.ToString() : "";
-    }
-    static int Num(Dictionary<string, object> d, string k, int dflt) {
-        object v;
-        int n;
-        if (d.TryGetValue(k, out v) && v != null && int.TryParse(v.ToString(), out n)) return n;
-        return dflt;
-    }
+    static string Message(string body) { return Json.Str(Json.Parse(body), "message"); }
 }
