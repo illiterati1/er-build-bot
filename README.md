@@ -14,7 +14,7 @@ It only **reads** the game's memory. It never changes anything in the game.
 
 ## Requirements
 
-- Windows 10 or 11 (the .NET Framework 4 it needs comes with Windows).
+- Windows 10 or 11 (the .NET Framework 4.5+ it needs comes with Windows).
 - **Easy Anti-Cheat must be off.** EAC blocks other programs from reading the game, and reading
   the game with EAC on could get you banned. Ways to play with EAC off:
   - Launch through a mod launcher such as [me3](https://github.com/garyttierney/me3), or Seamless Co-op.
