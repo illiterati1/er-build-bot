@@ -71,10 +71,8 @@ public class TokenStore {
         if (File.Exists(tmp)) {
             var t = Read(tmp);
             if (t != null) {
-                try {
-                    if (File.Exists(path)) File.Replace(tmp, path, null);
-                    else File.Move(tmp, path);
-                } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                try { Promote(tmp, path); }
+                catch (IOException) { } catch (UnauthorizedAccessException) { }
                 return t;
             }
             try { File.Delete(tmp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -109,8 +107,19 @@ public class TokenStore {
         d["expires_utc"] = t.ExpiresUtc.ToUniversalTime().ToString("o");
         string tmp = path + ".tmp";
         File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(d), new UTF8Encoding(false));
-        if (File.Exists(path)) File.Replace(tmp, path, null);
-        else File.Move(tmp, path);
+        Promote(tmp, path);
+    }
+
+    // tmp -> path. File.Replace is atomic but unsupported on some drives (network shares, WSL paths:
+    // "The request is not supported"); then copy over and delete. A crash in between leaves tmp,
+    // which Load prefers, so the newest pair is never lost.
+    static void Promote(string tmp, string path) {
+        if (!File.Exists(path)) { File.Move(tmp, path); return; }
+        try { File.Replace(tmp, path, null); return; }
+        catch (PlatformNotSupportedException) { }
+        catch (IOException) { }
+        File.Copy(tmp, path, true);
+        File.Delete(tmp);
     }
 }
 
