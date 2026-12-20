@@ -16,6 +16,10 @@ public class Config {
     public List<string> Show = ParseShow(DefaultShow, null);
     public bool MarkActive = false;
     public string ClientId = "";
+    public List<string> Platforms = new List<string> { "twitch" };
+    public string YouTubeClientId = "";
+    public string YouTubeClientSecret = "";
+    public int YouTubePollSeconds = 15;
     public List<string> Warnings = new List<string>();
 
     /// <summary>The channel to join: channel= if set, else the signed-in account's own channel.</summary>
@@ -52,6 +56,15 @@ public class Config {
                     }
                     break;
                 case "client_id": c.ClientId = val; break;
+                case "platforms": c.Platforms = ParsePlatforms(val, c.Warnings); break;
+                case "youtube_client_id": c.YouTubeClientId = val; break;
+                case "youtube_client_secret": c.YouTubeClientSecret = val; break;
+                case "youtube_poll_seconds":
+                    int p;
+                    if (!int.TryParse(val, out p)) c.Warnings.Add("youtube_poll_seconds must be a whole number of seconds, got '" + val + "'; using 15");
+                    else if (p < 5) { c.Warnings.Add("youtube_poll_seconds must be at least 5; using 5"); c.YouTubePollSeconds = 5; }
+                    else c.YouTubePollSeconds = p;
+                    break;
                 default: c.Warnings.Add("Unknown setting '" + key + "' ignored"); break;
             }
         }
@@ -66,6 +79,21 @@ public class Config {
         int cut = s.IndexOfAny(new[] { '/', '?', '#' });
         if (i >= 0 && cut >= 0) s = s.Substring(0, cut);
         return s.TrimStart('#').Trim().ToLowerInvariant();
+    }
+
+    static List<string> ParsePlatforms(string val, List<string> warnings) {
+        var list = new List<string>();
+        foreach (var part in val.Split(',')) {
+            var s = part.Trim().ToLowerInvariant();
+            if (s == "") continue;
+            if (s != "twitch" && s != "youtube") { warnings.Add("Unknown platform '" + s + "' in platforms= skipped"); continue; }
+            if (!list.Contains(s)) list.Add(s);
+        }
+        if (list.Count == 0) {
+            warnings.Add("platforms= has no known platforms; using twitch");
+            list.Add("twitch");
+        }
+        return list;
     }
 
     static List<string> ParseShow(string val, List<string> warnings) {

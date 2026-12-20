@@ -35,6 +35,34 @@ public static class ConfigTests {
         T.Eq(1, c.Warnings.Count, "warnings"); T.True(c.Warnings[0].Contains("chanel"), "names key");
     }
 }
+public static class PlatformConfigTests {
+    public static void Test_Config_PlatformsDefaultTwitch() {
+        var c = Config.Parse("");
+        T.Eq("twitch", string.Join(",", c.Platforms), "platforms"); T.Eq(0, c.Warnings.Count, "warnings");
+    }
+    public static void Test_Config_PlatformsBoth() {
+        var c = Config.Parse("platforms = YouTube, twitch\n");
+        T.Eq("youtube,twitch", string.Join(",", c.Platforms), "order, lower-cased");
+    }
+    public static void Test_Config_PlatformsUnknownWarns() {
+        var c = Config.Parse("platforms = twitch, kick\n");
+        T.Eq("twitch", string.Join(",", c.Platforms), "twitch kept");
+        T.Eq(1, c.Warnings.Count, "warnings"); T.True(c.Warnings[0].Contains("kick"), "names kick");
+        c = Config.Parse("platforms = kick\n");
+        T.Eq("twitch", string.Join(",", c.Platforms), "fallback");
+        T.True(c.Warnings.Count >= 1, "warns");
+    }
+    public static void Test_Config_YouTubeKeys() {
+        var c = Config.Parse("youtube_client_id = id.apps\nyoutube_client_secret = s3cr=t\nyoutube_poll_seconds = 30\n");
+        T.Eq("id.apps", c.YouTubeClientId, "id"); T.Eq("s3cr=t", c.YouTubeClientSecret, "secret");
+        T.Eq(30, c.YouTubePollSeconds, "poll"); T.Eq(0, c.Warnings.Count, "warnings");
+        c = Config.Parse("youtube_poll_seconds = 2\n");
+        T.Eq(5, c.YouTubePollSeconds, "min 5"); T.Eq(1, c.Warnings.Count, "warns low");
+        c = Config.Parse("youtube_poll_seconds = abc\n");
+        T.Eq(15, c.YouTubePollSeconds, "default"); T.Eq(1, c.Warnings.Count, "warns abc");
+        T.Eq(15, Config.Parse("").YouTubePollSeconds, "unset default");
+    }
+}
 public static class ConfigExampleTests {
     public static void Test_Config_ExampleFileParsesClean() {
         var c = Config.Load("config.example.ini");
