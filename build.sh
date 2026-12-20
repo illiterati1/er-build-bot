@@ -3,6 +3,7 @@
 #   ./build.sh          -> bin/er-build-bot.exe
 #   ./build.sh test     -> builds bin/tests-<pid>.exe, runs it (exit code = failures), deletes it
 #   ./build.sh probe    -> bin/offset-probe.exe
+#   ./build.sh release [version] -> bin/er-build-bot-<version>.zip (exe, example config, README, LICENSE)
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p bin
@@ -27,5 +28,13 @@ case "$mode" in
     csc "$exe" "${files[@]}" tests/*.cs
     powershell.exe -NoProfile -Command "Set-Location '$(win .)'; & '$(win "$exe")'; exit \$LASTEXITCODE" | tr -d '\r' ;;
   probe) csc bin/offset-probe.exe src/Mem.cs probes/OffsetProbe.cs ;;
-  *) echo "usage: $0 [main|test|probe]" >&2; exit 2 ;;
+  release)
+    version="${2:-$(git describe --tags --always)}"
+    csc bin/er-build-bot.exe src/*.cs
+    stage="$(mktemp -d)"; trap 'rm -rf "$stage"' EXIT
+    cp bin/er-build-bot.exe config.example.ini README.md LICENSE "$stage/"
+    rm -f "bin/er-build-bot-$version.zip"
+    (cd "$stage" && zip -q -X "$OLDPWD/bin/er-build-bot-$version.zip" er-build-bot.exe config.example.ini README.md LICENSE)
+    echo "bin/er-build-bot-$version.zip" ;;
+  *) echo "usage: $0 [main|test|probe|release [version]]" >&2; exit 2 ;;
 esac
