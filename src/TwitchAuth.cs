@@ -115,7 +115,7 @@ public class TokenStore {
 }
 
 public class TwitchAuth {
-    public const string DefaultClientId = "REPLACE_WITH_REGISTERED_CLIENT_ID";
+    public const string DefaultClientId = "ne8yenngxq8ddd27b1rrpgy2bx55nn";
     const string Scopes = "chat:read chat:edit";
     const string DeviceUrl = "https://id.twitch.tv/oauth2/device";
     const string TokenUrl = "https://id.twitch.tv/oauth2/token";
