@@ -25,7 +25,7 @@ It only **reads** the game's memory. It never changes anything in the game.
 
   With EAC off you can't play online in the normal way (no regular summons or invasions).
 
-## Setup
+## Twitch Setup
 
 1. Download the latest zip from Releases and unzip it into its own folder.
 2. Run `er-build-bot.exe`. On the first run it creates `config.ini` with the default settings,
