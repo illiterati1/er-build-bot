@@ -1,13 +1,14 @@
 # ER Build Bot
 
-A Twitch chat bot for Elden Ring streamers. When someone in chat types `!build`, the bot reads your
+A Twitch and YouTube chat bot for Elden Ring streamers. When someone in chat types `!build`, the bot reads your
 character straight from the running game and posts your build:
 
 ```
 RL 124 | Vig 60 Mnd 20 End 30 Str 18 Dex 50 Int 9 Fai 9 Arc 7 | R: Keen Uchigatana +25 [Unsheathe], Rivers of Blood +10 | L: Rotten Crystal Sword +10 | Armor: White Mask, Raptor's Black Feathers, Bloodhound Knight Gauntlets, Bloodhound Knight Greaves | Talismans: Shard of Alexander, Rotten Winged Sword Insignia, Millicent's Prosthesis, Lord of Blood's Exultation | Tears: Crimsonspill Crystal Tear, Opaline Hardtear
 ```
 
-Long builds are split into several messages, numbered `(1/2)`, `(2/2)`. The bot reads the game at
+Long builds are split into several messages, numbered `(1/2)`, `(2/2)`. YouTube messages are shorter
+(200 characters, Twitch allows 500), so a build takes about 3 messages there. The bot reads the game at
 the moment someone asks, so a weapon you swapped in a second ago shows up.
 
 It only **reads** the game's memory. It never changes anything in the game.
@@ -40,6 +41,32 @@ days, it asks you to authorize again. If that happens while you're streaming, th
 in the bot's window (no browser opens, so nothing shows on stream). The window won't freeze if you
 click inside it.
 
+## YouTube setup
+
+YouTube needs a Google app of your own (free, about 10 minutes, once):
+
+1. Create a project at [console.cloud.google.com](https://console.cloud.google.com).
+2. Enable **YouTube Data API v3** for it.
+3. Under Google Auth Platform, in Branding/Audience, choose **External**. Add yourself as a test user,
+   then click **Publish app**. If you leave it in Testing mode, Google makes you sign in again every 7 days.
+4. Under Clients, choose Create client, with type **TVs and Limited Input devices**. Copy the client ID and
+   secret into `config.ini` as `youtube_client_id` and `youtube_client_secret`.
+5. Set `platforms = youtube` (or `platforms = twitch, youtube` for both).
+6. Run the bot and sign in with the code it shows. Google warns that the app isn't verified: click
+   **Advanced**, then **Go to ...**. It's your own app, so that's fine.
+
+The bot remembers the login in `youtube_token.json`. If one platform's sign-in fails, the other still
+runs.
+
+**Quota.** Google gives each project 10,000 units a day, and reading chat uses some on every check. The
+bot reads chat only while a character is loaded in Elden Ring, so game-closed time costs nothing. At the
+default 15 seconds that's about 8 hours of game time a day. A lower `youtube_poll_seconds` gives faster
+replies but fewer hours. You can ask Google for more quota in Google Cloud. If the quota runs out, the bot
+says so in its window and tries again every 15 minutes.
+
+The bot only joins a chat while a broadcast is live. If you end the stream and start another, it attaches
+to the new one by itself. Messages typed before it attached, or while the game was closed, aren't answered.
+
 ## Settings (`config.ini`)
 
 | Setting | Default | What it does |
@@ -51,6 +78,10 @@ click inside it.
 | `show` | `level, stats, weapons, armor, talismans, tears` | What the bot shows, in this order. |
 | `mark_active` | `false` | `true` = marks the weapon in each hand that's currently held, with a `*`. |
 | `client_id` | (built in) | Only if you registered your own Twitch application. |
+| `platforms` | `twitch` | Where the bot answers: `twitch`, `youtube` or `twitch, youtube`. |
+| `youtube_client_id` | (empty) | Your Google OAuth client ID. See YouTube setup. |
+| `youtube_client_secret` | (empty) | Your Google OAuth client secret. See YouTube setup. |
+| `youtube_poll_seconds` | `15` | Seconds between checks of YouTube chat (minimum 5). Lower = faster replies, but uses up your daily YouTube quota sooner. |
 
 Sections you can put in `show`:
 
@@ -84,14 +115,18 @@ Sections you can put in `show`:
   page for a new release.
 - **See what `!build` would post, without Twitch:** run `er-build-bot.exe --dump` from a command
   prompt (add `--all` for every section). It reads the game once and prints the result.
+- **"Waiting for you to go live on YouTube":** the bot only attaches to YouTube chat while a broadcast is
+  live. It keeps checking and attaches once you are.
 - **Nothing happens on `!build`:** check the bot's window. It prints a line for every command it
   answers, and why it reconnected if the connection dropped.
 
 ## Privacy
 
-`token.json` (and `token.json.tmp`, a temporary copy that can be left behind) is a password for the
-account the bot posts as. Don't share them or show them on stream.
-To revoke the bot's access, go to Twitch → Settings → Connections and disconnect it.
+`token.json` and `youtube_token.json` (and their `.tmp` copies, which can be left behind) are passwords
+for the accounts the bot posts as, and so is `youtube_client_secret` in `config.ini`. Don't share them or
+show them on stream.
+To revoke the bot's access, go to Twitch → Settings → Connections and disconnect it, or for YouTube, to
+[myaccount.google.com/connections](https://myaccount.google.com/connections) and remove the app.
 
 ## Building from source
 

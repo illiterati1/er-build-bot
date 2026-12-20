@@ -2,6 +2,7 @@ bin/
 *.exe
 token.json
 token.json.tmp
+youtube_token.json*
 config.ini
 docs/superpowers/
 .superpowers/
