@@ -29,7 +29,7 @@ public class Config {
             if (eq < 0) { c.Warnings.Add("Ignoring line without '=': " + line); continue; }
             string key = line.Substring(0, eq).Trim().ToLowerInvariant(), val = line.Substring(eq + 1).Trim();
             switch (key) {
-                case "channel": c.Channel = val.TrimStart('#').ToLowerInvariant(); break;
+                case "channel": c.Channel = ParseChannel(val); break;
                 case "command": if (val != "") c.Command = val; break;
                 case "cooldown":
                     int n;
@@ -50,6 +50,16 @@ public class Config {
             }
         }
         return c;
+    }
+
+    // Accepts a name, #name, or a pasted URL such as https://www.twitch.tv/SomeChan/.
+    public static string ParseChannel(string val) {
+        string s = val.Trim();
+        int i = s.IndexOf("twitch.tv/", StringComparison.OrdinalIgnoreCase);
+        if (i >= 0) s = s.Substring(i + "twitch.tv/".Length);
+        int cut = s.IndexOfAny(new[] { '/', '?', '#' });
+        if (i >= 0 && cut >= 0) s = s.Substring(0, cut);
+        return s.TrimStart('#').Trim().ToLowerInvariant();
     }
 
     static List<string> ParseShow(string val, List<string> warnings) {

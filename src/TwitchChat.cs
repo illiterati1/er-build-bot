@@ -154,6 +154,7 @@ public class SendPacer {
 public class TwitchChat : IChat {
     const string Host = "irc.chat.twitch.tv";
     const int Port = 6697;
+    const int ReadTimeoutMs = 6 * 60 * 1000;   // Twitch PINGs about every 5 min
 
     readonly string channel;
     readonly Func<Token> token;
@@ -186,7 +187,10 @@ public class TwitchChat : IChat {
         inbox = new BlockingCollection<ChatMessage>();
         tcp = new TcpClient();
         tcp.Connect(Host, Port);
-        ssl = new SslStream(tcp.GetStream(), false);
+        var ns = tcp.GetStream();
+        ns.ReadTimeout = ReadTimeoutMs;   // silent network loss must not block the reader forever
+        ssl = new SslStream(ns, false);
+        ssl.ReadTimeout = ReadTimeoutMs;
         ssl.AuthenticateAsClient(Host, null, SslProtocols.Tls12, true);
         connected = true;
         RawSend("CAP REQ :twitch.tv/tags twitch.tv/commands");
@@ -213,10 +217,20 @@ public class TwitchChat : IChat {
                 if (m != null) box.Add(m);
             }
         } catch (Exception e) {
+            if (IsTimeout(e)) { Drop(gen, false, "no data from Twitch for 6 min"); return; }
             Drop(gen, false, "socket closed: " + e.GetType().Name + ": " + e.Message);
             return;
         }
         Drop(gen, false, "socket closed: end of stream");
+    }
+
+    static bool IsTimeout(Exception e) {
+        for (; e != null; e = e.InnerException) {
+            if (e is TimeoutException) return true;
+            var se = e as SocketException;
+            if (se != null && se.SocketErrorCode == SocketError.TimedOut) return true;
+        }
+        return false;
     }
 
     void Drop(int gen, bool authFailure, string reason) {

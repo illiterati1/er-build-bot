@@ -18,7 +18,9 @@ It only **reads** the game's memory. It never changes anything in the game.
 - **Easy Anti-Cheat must be off.** EAC blocks other programs from reading the game, and reading
   the game with EAC on could get you banned. Ways to play with EAC off:
   - Launch through a mod launcher such as [me3](https://github.com/garyttierney/me3), or Seamless Co-op.
-  - Or start `eldenring.exe` directly from the game folder (offline only).
+  - Or start `eldenring.exe` directly from the game folder (offline only). You usually also need a
+    text file named `steam_appid.txt` containing `1245620` next to `eldenring.exe`; without it Steam
+    relaunches the game with EAC on.
 
   With EAC off you can't play online in the normal way (no regular summons or invasions).
 
@@ -35,7 +37,9 @@ It only **reads** the game's memory. It never changes anything in the game.
 5. Leave the window open while you stream. Type `!build` in your chat to try it.
 
 The bot remembers its login in `token.json` and renews it by itself. If it hasn't been used for 30
-days, it asks you to authorize again.
+days, it asks you to authorize again. If that happens while you're streaming, the code appears only
+in the bot's window (no browser opens, so nothing shows on stream). The window won't freeze if you
+click inside it.
 
 ## Settings (`config.ini`)
 
@@ -79,12 +83,15 @@ Sections you can put in `show`:
   antivirus programs flag it. The bot is open source; you can read the code or build it yourself.
 - **"This game version isn't supported yet":** a game update changed the memory layout. Check this
   page for a new release.
+- **See what `!build` would post, without Twitch:** run `er-build-bot.exe --dump` from a command
+  prompt (add `--all` for every section). It reads the game once and prints the result.
 - **Nothing happens on `!build`:** check the bot's window. It prints a line for every command it
   answers, and why it reconnected if the connection dropped.
 
 ## Privacy
 
-`token.json` is a password for the account the bot posts as. Don't share it or show it on stream.
+`token.json` (and `token.json.tmp`, a temporary copy that can be left behind) is a password for the
+account the bot posts as. Don't share them or show them on stream.
 To revoke the bot's access, go to Twitch → Settings → Connections and disconnect it.
 
 ## Building from source

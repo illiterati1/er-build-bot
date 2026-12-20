@@ -202,6 +202,21 @@ public static class BotTests {
         T.Eq(1, refreshes, "one refresh per failure streak");
     }
 
+    public static void Test_Bot_GivesUpAfterRepeatedAuthFailures() {
+        var chat = new FakeChat();
+        var logs = new List<string>();
+        int refreshes = 0;
+        var bot = MakeBot(new Config(), chat, NotRunning, delegate() { return T0; }, delegate(int s) { }, delegate() { refreshes++; },
+            delegate(string s) { logs.Add(s); });
+        chat.AuthFail = true;
+        chat.OnConnect = delegate(int n) { if (n > 50) bot.Stop(); chat.OnReceive = delegate() { chat.Drop(); }; };
+        bot.Run();
+        T.Eq(Bot.MaxAuthFailures, chat.Connects, "stops retrying");
+        T.True(bot.GaveUp, "GaveUp set");
+        T.Eq(1, refreshes, "one refresh");
+        T.True(logs.Any(l => l.Contains("Delete token.json")), "tells the user what to do");
+    }
+
     public static void Test_Bot_FormatterExceptionGivesShortReply() {
         var chat = new FakeChat();
         var logs = new List<string>();

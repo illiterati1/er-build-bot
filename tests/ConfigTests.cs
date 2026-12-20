@@ -7,6 +7,12 @@ public static class ConfigTests {
         T.Eq(false, c.MarkActive, "mark_active");
         T.Eq(0, c.Warnings.Count, "warnings");
     }
+    public static void Test_Config_ChannelFromUrl() {
+        T.Eq("somechan", Config.Parse("channel=https://www.twitch.tv/SomeChan\n").Channel, "https url");
+        T.Eq("somechan", Config.Parse("channel = twitch.tv/somechan/\n").Channel, "no scheme, trailing slash");
+        T.Eq("somechan", Config.Parse("channel=https://twitch.tv/SomeChan?sr=a\n").Channel, "query");
+        T.Eq("somechan", Config.Parse("channel=#SomeChan\n").Channel, "hash");
+    }
     public static void Test_Config_ShowOrderAndUnknown() {
         var c = Config.Parse("show = talismans, Weapons , bogus,grip\n");
         T.Eq("talismans,weapons", string.Join(",", c.Show), "show");

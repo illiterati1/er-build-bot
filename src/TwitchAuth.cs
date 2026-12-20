@@ -129,6 +129,10 @@ public class TwitchAuth {
     readonly Func<DateTime> now;
 
     // Opens the verification page; replaceable so tests never launch a browser.
+    // False once the bot is running: a mid-stream sign-in prints the code in the console only, no browser
+    // (it could show up on the stream capture).
+    public bool AllowBrowser = true;
+
     public Action<string> OpenUrl = delegate(string url) {
         try { Process.Start(url); } catch (Exception) { }
     };
@@ -205,8 +209,12 @@ public class TwitchAuth {
         var d = Parse(body);
         string deviceCode = Str(d, "device_code"), userCode = Str(d, "user_code"), uri = Str(d, "verification_uri");
         int interval = Math.Max(1, Num(d, "interval", 5)), expires = Num(d, "expires_in", 1800);
-        say("Sign in to Twitch: open " + uri + " and enter code " + userCode);
-        OpenUrl(uri);
+        if (AllowBrowser) {
+            say("Sign in to Twitch: open " + uri + " and enter code " + userCode);
+            OpenUrl(uri);
+        } else {
+            say("Twitch sign-in needed: go to " + uri + " and enter " + userCode);
+        }
         int waited = 0;
         while (waited < expires) {
             sleepSeconds(interval);

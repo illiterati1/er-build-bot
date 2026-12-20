@@ -125,6 +125,25 @@ public static class AuthTests {
         } finally { File.Delete(path); }
     }
 
+    public static void Test_Auth_NoBrowserMidRun() {
+        foreach (bool allow in new[] { true, false }) {
+            var h = new FakeHttp();
+            ScriptDevice(h, 0);
+            var said = new List<string>(); var sleeps = new List<int>();
+            string path = TmpPath(); var store = new TokenStore(path);
+            try {
+                var a = Make(h, store, said, sleeps);
+                int opened = 0;
+                a.OpenUrl = delegate(string u) { opened++; };
+                a.AllowBrowser = allow;
+                a.GetValidToken();
+                T.Eq(allow ? 1 : 0, opened, "browser opened = " + allow);
+                T.True(said.Any(m => m.Contains("ABCDEFGH") && m.Contains("https://www.twitch.tv/activate")), "url and code printed");
+                if (!allow) T.True(said.Any(m => m.StartsWith("Twitch sign-in needed")), "marked");
+            } finally { File.Delete(path); }
+        }
+    }
+
     public static void Test_Auth_ForceRefreshReplacesToken() {
         var h = new FakeHttp();
         h.On(Tok, 200, "{\"access_token\":\"ACCESS-NEW\",\"expires_in\":14000,\"refresh_token\":\"REFRESH-NEW\"}");

@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 public class Mem {
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
     [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, IntPtr size, out IntPtr read);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     const int PROCESS_VM_READ = 0x10, PROCESS_QUERY_LIMITED = 0x1000;
     public IntPtr H; public long Base; public int Size; public int Pid;
 
@@ -17,9 +18,14 @@ public class Mem {
         m.H = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_LIMITED, false, p.Id);
         if (m.H == IntPtr.Zero) throw new Exception("OpenProcess failed");
         m.Pid = p.Id;
-        m.Base = p.MainModule.BaseAddress.ToInt64();
-        m.Size = p.MainModule.ModuleMemorySize;
+        try {
+            m.Base = p.MainModule.BaseAddress.ToInt64();
+            m.Size = p.MainModule.ModuleMemorySize;
+        } catch (Exception) { m.Close(); throw; }
         return m;
+    }
+    public void Close() {
+        if (H != IntPtr.Zero) { CloseHandle(H); H = IntPtr.Zero; }
     }
     public byte[] Read(long addr, int n) {
         var b = new byte[n]; IntPtr r;

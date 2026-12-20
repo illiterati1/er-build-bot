@@ -37,20 +37,30 @@ public class GameReader {
         return r;
     }
 
+    void CloseMem() { if (m != null) m.Close(); m = null; }
+
+    // The code may not be unpacked for a while after launch, so failed scans then don't mean "unsupported".
+    static bool StartedRecently(Process p) {
+        try { return (DateTime.Now - p.StartTime).TotalSeconds < 60; }
+        catch (Exception) { return false; }
+    }
+
     public ReadStatus TryRead(out Build build, out string detail) {
         build = null; detail = null;
         var ps = Process.GetProcessesByName("eldenring");
-        if (ps.Length == 0) { m = null; detail = "eldenring.exe not running"; return ReadStatus.NotRunning; }
+        if (ps.Length == 0) { CloseMem(); detail = "eldenring.exe not running"; return ReadStatus.NotRunning; }
         if (m == null || m.Pid != ps[0].Id) {
+            CloseMem();
             gdm = gaitem = wcm = 0;
             try { m = Mem.Attach(); }
-            catch (Exception e) { m = null; detail = "can't open the game process (is EAC on?): " + e.Message; return ReadStatus.NotRunning; }
+            catch (Exception e) { CloseMem(); detail = "can't open the game process (is EAC on?): " + e.Message; return ReadStatus.NotRunning; }
             if (m == null) { detail = "eldenring.exe not running"; return ReadStatus.NotRunning; }
         }
         // Not cached on failure: right after launch the code may not be unpacked yet.
         if (gdm == 0) { long a = m.Scan(GameDataManAob); if (a != 0) gdm = m.Rip(a, 3, 7); }
         if (gaitem == 0) { long a = m.Scan(GaItemAob); if (a != 0) gaitem = m.Rip(a, 3, 7); }
         if (wcm == 0) { long a = m.Scan(WorldChrManAob); if (a != 0) wcm = m.Rip(a, 3, 7); }
+        if ((gdm == 0 || gaitem == 0 || wcm == 0) && StartedRecently(ps[0])) { detail = "game still starting"; return ReadStatus.NotRunning; }
         if (gdm == 0 || gaitem == 0 || wcm == 0) { detail = "memory patterns not found (game version changed?)"; return ReadStatus.Unsupported; }
 
         // At the main menu PlayerGameData still holds a default character (a level 9 Vagabond, found
@@ -60,7 +70,7 @@ public class GameReader {
         long pgd = m.Ptr(m.Ptr(gdm) + 8);
         if (pgd == 0) { detail = "no PlayerGameData"; return ReadStatus.NoCharacter; }
         var d = m.Read(pgd, PgdReadSize);
-        if (d == null) { m = null; detail = "PlayerGameData unreadable"; return ReadStatus.NoCharacter; }
+        if (d == null) { CloseMem(); detail = "PlayerGameData unreadable"; return ReadStatus.NoCharacter; }
 
         var b = new Build();
         for (int i = 0; i < 8; i++) b.Stats[i] = I(d, StatsOff + i * 4);
