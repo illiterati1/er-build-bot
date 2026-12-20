@@ -241,3 +241,8 @@ public static class AuthTests {
         } finally { File.Delete(path); }
     }
 }
+public static class AuthDefaultIdTests {
+    public static void Test_Auth_BuiltInClientIdIsUsable() {
+        T.True(!TwitchAuth.DefaultClientId.StartsWith("REPLACE") && TwitchAuth.DefaultClientId.Length > 10, "real built-in client ID");
+    }
+}

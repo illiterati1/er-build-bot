@@ -66,7 +66,7 @@ public static class Program {
         var cfg = File.Exists(cfgPath) ? Config.Load(cfgPath) : Config.Parse("");
         foreach (var w in cfg.Warnings) Console.WriteLine("Config: " + w);
         string clientId = cfg.ClientId != "" ? cfg.ClientId : TwitchAuth.DefaultClientId;
-        if (clientId == TwitchAuth.DefaultClientId && clientId.StartsWith("REPLACE")) {
+        if (clientId.StartsWith("REPLACE")) {
             Console.WriteLine("No Twitch client_id set. Register a Twitch application (public client) and put client_id = ... in config.ini.");
             return 1;
         }

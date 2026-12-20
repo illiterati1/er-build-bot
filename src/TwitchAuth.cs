@@ -165,7 +165,7 @@ public class TwitchAuth {
     }
 
     void CheckClientId() {
-        if (clientId == DefaultClientId) {
+        if (clientId == "" || clientId.StartsWith("REPLACE")) {
             say("No Twitch client_id set. Register a Twitch application (public client) and put client_id = ... in config.ini.");
             throw new InvalidOperationException("Twitch client_id is not configured.");
         }
