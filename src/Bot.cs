@@ -92,6 +92,11 @@ public class Bot {
     // auth failures and RECONNECT arrive asynchronously). The token is refreshed at most once per failure streak.
     public const int StableSeconds = 30;
 
+    void GiveUp() {
+        log(chat.Name + " keeps rejecting the login. Delete " + tokenFile + " and restart the bot.");
+        GaveUp = true;
+    }
+
     public void Run() {
         int backoff = 1;
         bool reconnecting = false, refreshedThisStreak = false;
@@ -108,6 +113,7 @@ public class Bot {
             } catch (Exception e) {
                 log("Connect failed: " + e.Message);
                 reconnecting = true;
+                if (e is AuthRejectedException && ++authFailures >= MaxAuthFailures) { GiveUp(); break; }
                 continue;
             }
             if (stopped) break;
@@ -121,11 +127,7 @@ public class Bot {
             reconnecting = true;
             if ((now() - connectedAt).TotalSeconds >= StableSeconds) { backoff = 1; refreshedThisStreak = false; authFailures = 0; }
             if (!chat.LastDisconnectWasAuthFailure) authFailures = 0;
-            else if (++authFailures >= MaxAuthFailures) {
-                log(chat.Name + " keeps rejecting the login. Delete " + tokenFile + " and restart the bot.");
-                GaveUp = true;
-                break;
-            }
+            else if (++authFailures >= MaxAuthFailures) { GiveUp(); break; }
             if (chat.LastDisconnectWasAuthFailure && refreshToken != null) {
                 if (refreshedThisStreak) log("Auth failed again right after a token refresh; not refreshing again.");
                 else {

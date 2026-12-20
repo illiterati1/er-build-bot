@@ -120,7 +120,8 @@ public class GoogleAuth {
             if (err == "expired_token") break;
             throw new IOException("YouTube sign-in failed (HTTP " + status + "): " + err);
         }
-        throw new TimeoutException("YouTube sign-in timed out; run the bot again to get a new code.");
+        throw new TimeoutException(AllowBrowser ? "YouTube sign-in timed out; run the bot again to get a new code."
+            : "YouTube sign-in code expired; a new code follows.");
     }
 
     static void CheckInvalidClient(string error) {

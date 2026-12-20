@@ -342,7 +342,36 @@ public static class YouTubeChatTests {
         string msg = "";
         try { r3.Chat.Connect(); } catch (Exception e) { msg = e.Message; }
         T.True(msg.Contains("YouTube rejected the login"), "second 401: " + msg);
+        bool typed = false;
+        try { RejectingRig().Chat.Connect(); } catch (AuthRejectedException) { typed = true; }
+        T.True(typed, "AuthRejectedException");
         T.Eq(1, r3.Refreshes, "refreshed once only");
+    }
+
+    static Rig RejectingRig() {
+        var r = new Rig();
+        r.Http.On(Bc, 401, Err(401, "authError"));
+        r.Http.On(Bc, 401, Err(401, "authError"));
+        return r;
+    }
+
+    public static void Test_YT_Send401RefreshesAndRetries() {
+        var r = Attached();
+        r.Http.On(Post, 401, Err(401, "authError"));
+        r.Http.On(Post, 200, "{}");
+        r.Chat.Connect();
+        r.Chat.Send("hi");
+        T.Eq(1, r.Refreshes, "refreshed");
+        T.Eq(2, r.Http.Count(Post), "retried once");
+
+        var r2 = Attached();
+        r2.Http.On(Post, 401, Err(401, "authError"));
+        r2.Http.On(Post, 401, Err(401, "authError"));
+        r2.Chat.Connect();
+        string msg = "";
+        try { r2.Chat.Send("hi"); } catch (System.IO.IOException e) { msg = e.Message; }
+        T.True(msg.Contains("401"), "second 401 throws: " + msg);
+        T.Eq(2, r2.Http.Count(Post), "no third try");
     }
 
     public static void Test_YT_SendBody() {

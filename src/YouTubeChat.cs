@@ -74,7 +74,7 @@ public class YouTubeChat : IChat {
             var d = Json.Parse(body);
             string reason = Reason(d);
             if (status == 401) {
-                if (refreshed) throw new IOException("YouTube rejected the login");
+                if (refreshed) throw new AuthRejectedException("YouTube rejected the login");
                 refreshed = true;
                 forceRefresh();
                 continue;
@@ -112,7 +112,7 @@ public class YouTubeChat : IChat {
             var d = Json.Parse(Call("GET", PollUrl(), null, out status));
             string reason = Reason(d);
             if (status == 401) {
-                if (refreshed) throw new IOException("YouTube rejected the login");
+                if (refreshed) throw new AuthRejectedException("YouTube rejected the login");
                 refreshed = true;
                 forceRefresh();
                 continue;
@@ -232,8 +232,13 @@ public class YouTubeChat : IChat {
         body["snippet"] = sn;
         int status;
         string resp;
-        try { resp = Call("POST", PostUrl, Json.Serialize(body), out status); }
-        catch (WebException e) { throw new IOException("YouTube send failed: network: " + e.Status); }
+        try {
+            resp = Call("POST", PostUrl, Json.Serialize(body), out status);
+            if (status == 401) {   // token expired mid-stream: refresh once and retry
+                forceRefresh();
+                resp = Call("POST", PostUrl, Json.Serialize(body), out status);
+            }
+        } catch (WebException e) { throw new IOException("YouTube send failed: network: " + e.Status); }
         if (!Ok(status)) throw new IOException("YouTube send failed: HTTP " + status + " " + Reason(Json.Parse(resp)));
     }
 

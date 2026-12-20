@@ -20,6 +20,7 @@ public class Config {
     public string YouTubeClientId = "";
     public string YouTubeClientSecret = "";
     public int YouTubePollSeconds = 15;
+    public const int MinPollSeconds = 5;
     public int YouTubeCooldownSeconds = 120;   // each YouTube post costs API quota, so longer than cooldown
     public List<string> Warnings = new List<string>();
 
@@ -67,12 +68,13 @@ public class Config {
                 case "platforms": c.Platforms = ParsePlatforms(val, c.Warnings); break;
                 case "youtube_client_id": c.YouTubeClientId = val; break;
                 case "youtube_client_secret": c.YouTubeClientSecret = val; break;
-                case "youtube_poll_seconds":
+                case "youtube_poll_seconds": {
                     int p;
-                    if (!int.TryParse(val, out p)) c.Warnings.Add("youtube_poll_seconds must be a whole number of seconds, got '" + val + "'; using 15");
-                    else if (p < 5) { c.Warnings.Add("youtube_poll_seconds must be at least 5; using 5"); c.YouTubePollSeconds = 5; }
+                    if (!int.TryParse(val, out p)) c.Warnings.Add("youtube_poll_seconds must be a whole number of seconds, got '" + val + "'; using " + c.YouTubePollSeconds);
+                    else if (p < MinPollSeconds) { c.Warnings.Add("youtube_poll_seconds must be at least " + MinPollSeconds + "; using " + MinPollSeconds); c.YouTubePollSeconds = MinPollSeconds; }
                     else c.YouTubePollSeconds = p;
                     break;
+                }
                 case "youtube_cooldown":
                     int yc;
                     if (int.TryParse(val, out yc) && yc >= 0) c.YouTubeCooldownSeconds = yc;

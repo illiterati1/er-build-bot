@@ -17,6 +17,11 @@ public class ChatMessage {
     public bool IsBroadcaster;
 }
 
+// Connect saw the login rejected even after a token refresh; Bot counts it toward giving up.
+public class AuthRejectedException : System.IO.IOException {
+    public AuthRejectedException(string m) : base(m) { }
+}
+
 public interface IChat {
     string Name { get; }       // "Twitch" / "YouTube", for console logs
     int MaxMessage { get; }    // longest chat message in characters
@@ -155,7 +160,7 @@ public class SendPacer {
 
 public class TwitchChat : IChat {
     public string Name { get { return "Twitch"; } }
-    public int MaxMessage { get { return 500; } }
+    public int MaxMessage { get { return Formatter.MaxMessage; } }
     const string Host = "irc.chat.twitch.tv";
     const int Port = 6697;
     const int ReadTimeoutMs = 6 * 60 * 1000;   // Twitch PINGs about every 5 min

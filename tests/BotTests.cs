@@ -9,6 +9,7 @@ class FakeChat : IChat {
     public int Connects;
     public int FailConnectsFrom = -1, FailConnectsCount;   // Connect #n (1-based) for n in [From, From+Count) throws
     public bool AuthFail;
+    public bool ConnectAuthRejected;   // every Connect throws AuthRejectedException
     public string Reason = "";
     public string Name { get; set; }
     public int MaxMessage { get; set; }
@@ -21,6 +22,7 @@ class FakeChat : IChat {
     public string LastDisconnectReason { get { return Reason; } }
     public void Connect() {
         Connects++;
+        if (ConnectAuthRejected) throw new AuthRejectedException("rejected");
         if (FailConnectsFrom > 0 && Connects >= FailConnectsFrom && Connects < FailConnectsFrom + FailConnectsCount)
             throw new Exception("connect failed");
         IsConnected = true;
@@ -256,6 +258,17 @@ public static class BotTests {
         T.True(bot.GaveUp, "GaveUp set");
         T.Eq(1, refreshes, "one refresh");
         T.True(logs.Any(l => l.Contains("Delete token.json")), "tells the user what to do");
+    }
+
+    public static void Test_Bot_GivesUpWhenConnectKeepsRejectingLogin() {
+        var chat = new FakeChat { Name = "YouTube", ConnectAuthRejected = true };
+        var logs = new List<string>();
+        var bot = new Bot(new Config(), chat, NotRunning, Names.LoadEmbedded(), delegate() { return T0; }, delegate(int s) { },
+            null, delegate(string s) { logs.Add(s); if (logs.Count > 100) throw new Exception("never gave up"); }, "youtube_token.json");
+        bot.Run();
+        T.Eq(Bot.MaxAuthFailures, chat.Connects, "stops retrying");
+        T.True(bot.GaveUp, "GaveUp set");
+        T.True(logs.Any(l => l.Contains("YouTube keeps rejecting the login. Delete youtube_token.json")), "tells the user what to do");
     }
 
     public static void Test_Bot_FormatterExceptionGivesShortReply() {

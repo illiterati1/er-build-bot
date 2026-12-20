@@ -115,6 +115,16 @@ public static class GoogleAuthTests {
             catch (TimeoutException) { timedOut = true; }
             T.True(timedOut, "timeout");
         } finally { File.Delete(path); }
+        // Mid-run (no browser) the bot reconnects and prints a fresh code, so the message must not say "run the bot again".
+        var h2 = new FakeHttp(); ScriptDevice(h2);
+        h2.On(Tok, 400, "{\"error\":\"expired_token\"}");
+        string path2 = TmpPath();
+        try {
+            string msg = "";
+            try { Make(h2, new TokenStore(path2), new List<string>(), new List<int>(), false).GetValidToken(); }
+            catch (TimeoutException e) { msg = e.Message; }
+            T.Eq("YouTube sign-in code expired; a new code follows.", msg, "mid-run text");
+        } finally { File.Delete(path2); }
     }
 
     public static void Test_Google_MissingSecretFailsFast() {

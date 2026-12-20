@@ -259,7 +259,8 @@ public class TwitchAuth {
             if (msg.IndexOf("slow_down", StringComparison.OrdinalIgnoreCase) >= 0) { interval += 5; continue; }
             throw new IOException("Twitch sign-in failed (HTTP " + status + "): " + msg);
         }
-        throw new TimeoutException("Twitch sign-in timed out; run the bot again to get a new code.");
+        throw new TimeoutException(AllowBrowser ? "Twitch sign-in timed out; run the bot again to get a new code."
+            : "Twitch sign-in code expired; a new code follows.");
     }
 
     Token ParseToken(string body) {
