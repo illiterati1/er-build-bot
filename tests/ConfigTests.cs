@@ -42,3 +42,10 @@ public static class ConfigExampleTests {
         T.Eq(string.Join(",", Config.Parse("").Show), string.Join(",", c.Show), "example show == default");
     }
 }
+public static class ChannelDefaultTests {
+    public static void Test_Config_ChannelDefaultsToSignedInAccount() {
+        T.Eq("someone", Config.Parse("").ResolveChannel("SomeOne"), "empty channel -> signed-in login, lowercased");
+        T.Eq("otherchan", Config.Parse("channel = OtherChan").ResolveChannel("someone"), "explicit channel wins");
+        T.Eq("", Config.Parse("").ResolveChannel(null), "no login, no channel");
+    }
+}

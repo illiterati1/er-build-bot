@@ -27,14 +27,13 @@ It only **reads** the game's memory. It never changes anything in the game.
 ## Setup
 
 1. Download the latest zip from Releases and unzip it into its own folder.
-2. Copy `config.example.ini` to `config.ini` (or just run the bot once: it does this for you).
-3. Open `config.ini` and set `channel =` to your Twitch channel name (the part after `twitch.tv/`).
-4. Run `er-build-bot.exe`. The first time, it shows a code and opens
-   [twitch.tv/activate](https://www.twitch.tv/activate). Log in with the account the bot should post
-   as, enter the code and click Authorize.
-   - That can be your own account, or a separate bot account. If you use a separate account, make it
-     a moderator in your channel (`/mod botname`) so Twitch lets it post several messages quickly.
-5. Leave the window open while you stream. Type `!build` in your chat to try it.
+2. Run `er-build-bot.exe`. On the first run it creates `config.ini` with the default settings,
+   shows a code and opens [twitch.tv/activate](https://www.twitch.tv/activate). Log in with the
+   account the bot should post as, enter the code and click Authorize.
+   - Posting as your own account: nothing else to set up. The bot joins your channel.
+   - Posting as a separate bot account: set `channel =` in `config.ini` to your channel, and make the
+     bot a moderator there (`/mod botname`) so Twitch lets it post several messages quickly.
+3. Leave the window open while you stream. Type `!build` in your chat to try it.
 
 The bot remembers its login in `token.json` and renews it by itself. If it hasn't been used for 30
 days, it asks you to authorize again. If that happens while you're streaming, the code appears only
@@ -45,7 +44,7 @@ click inside it.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `channel` | (none) | Your Twitch channel name. Required. |
+| `channel` | (empty) | Your Twitch channel name. Empty = the channel of the account the bot signs in as. Set it if the bot posts from a separate bot account. |
 | `command` | `!build` | The chat command. |
 | `cooldown` | `30` | Seconds before the command works again. Repeats during this time are ignored. |
 | `mods_only` | `false` | `true` = only moderators and you can use the command. |

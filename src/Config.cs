@@ -18,6 +18,12 @@ public class Config {
     public string ClientId = "";
     public List<string> Warnings = new List<string>();
 
+    /// <summary>The channel to join: channel= if set, else the signed-in account's own channel.</summary>
+    public string ResolveChannel(string login) {
+        if (Channel != "") return Channel;
+        return string.IsNullOrEmpty(login) ? "" : login.ToLowerInvariant();
+    }
+
     public static Config Load(string path) { return Parse(File.ReadAllText(path)); }
 
     public static Config Parse(string text) {

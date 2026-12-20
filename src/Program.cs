@@ -60,15 +60,11 @@ public static class Program {
         if (!File.Exists(cfgPath)) {
             if (File.Exists(example)) {
                 File.Copy(example, cfgPath);
-                Console.WriteLine("Created config.ini. Open it, set channel=, then run the bot again.");
-            } else {
-                Console.WriteLine("config.ini not found next to the exe. Create it with at least: channel = yourchannel");
+                Console.WriteLine("Created config.ini with the default settings (edit it to change what !build shows).");
             }
-            return 1;
         }
-        var cfg = Config.Load(cfgPath);
+        var cfg = File.Exists(cfgPath) ? Config.Load(cfgPath) : Config.Parse("");
         foreach (var w in cfg.Warnings) Console.WriteLine("Config: " + w);
-        if (cfg.Channel == "") { Console.WriteLine("Set channel= in config.ini."); return 1; }
         string clientId = cfg.ClientId != "" ? cfg.ClientId : TwitchAuth.DefaultClientId;
         if (clientId == TwitchAuth.DefaultClientId && clientId.StartsWith("REPLACE")) {
             Console.WriteLine("No Twitch client_id set. Register a Twitch application (public client) and put client_id = ... in config.ini.");
@@ -77,14 +73,17 @@ public static class Program {
 
         var auth = new TwitchAuth(new WebHttp(), new TokenStore(Path.Combine(dir, "token.json")), clientId,
             Console.WriteLine, delegate(int s) { Thread.Sleep(s * 1000); });
-        try { auth.GetValidToken(); }
+        Token signedIn;
+        try { signedIn = auth.GetValidToken(); }
         catch (Exception e) { Console.WriteLine("Twitch sign-in failed: " + e.Message); return 1; }
+        string channel = cfg.ResolveChannel(signedIn.Login);
+        if (channel == "") { Console.WriteLine("Couldn't tell which channel to join. Set channel= in config.ini."); return 1; }
 
         // GetValidToken reloads from token.json, so reconnects pick up a refreshed token.
-        var chat = new TwitchChat(cfg.Channel, delegate() { return auth.GetValidToken(); });
+        var chat = new TwitchChat(channel, delegate() { return auth.GetValidToken(); });
         var bot = new Bot(cfg, chat, ReadGame, Names.LoadEmbedded(), delegate() { return DateTime.UtcNow; },
             delegate(int s) { Thread.Sleep(s * 1000); }, delegate() { auth.ForceRefresh(); });
-        Console.WriteLine("Joining #" + cfg.Channel + " as the bot; command " + cfg.Command);
+        Console.WriteLine("Joining #" + channel + " as " + signedIn.Login + "; command " + cfg.Command);
         auth.AllowBrowser = false;   // a mid-stream sign-in must not open a browser on stream
         bot.Run();
         return bot.GaveUp ? 1 : 0;
