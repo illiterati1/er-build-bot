@@ -1,5 +1,6 @@
-// Entry point: load config, sign in to Twitch, run the bot. Kept thin; logic lives in Bot/TwitchAuth/TwitchChat.
+// Entry point: load config, sign in, run one bot per platform. Kept thin; logic lives in Bot/TwitchAuth/TwitchChat.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -7,7 +8,9 @@ using System.Threading;
 
 public static class Program {
     static readonly GameReader reader = new GameReader();
-    static BuildResult ReadGame() { return reader.Read(); }
+    static readonly object gameLock = new object();   // GameReader caches pointers and isn't thread-safe
+    static BuildResult ReadGame() { lock (gameLock) { return reader.Read(); } }
+    static bool GameReady() { var r = ReadGame(); return r.Status == ReadStatus.Ok && r.Build != null; }
 
     // --dump [--all] [--repeat <secs>]: print what !build would post, without Twitch.
     static int Dump(string[] args, string cfgPath) {
@@ -65,27 +68,63 @@ public static class Program {
         }
         var cfg = File.Exists(cfgPath) ? Config.Load(cfgPath) : Config.Parse("");
         foreach (var w in cfg.Warnings) Console.WriteLine("Config: " + w);
-        string clientId = cfg.ClientId != "" ? cfg.ClientId : TwitchAuth.DefaultClientId;
-        if (clientId.StartsWith("REPLACE")) {
-            Console.WriteLine("No Twitch client_id set. Register a Twitch application (public client) and put client_id = ... in config.ini.");
-            return 1;
+        var runnable = Platforms.Runnable(cfg, Console.WriteLine);
+        if (runnable.Count == 0) return 1;
+        Action<int> sleep = delegate(int sec) { Thread.Sleep(sec * 1000); };
+        Func<DateTime> now = delegate() { return DateTime.UtcNow; };
+        var names = Names.LoadEmbedded();
+
+        // Sign in to each platform in turn (device codes must not interleave); a failure drops only that platform.
+        var bots = new List<Bot>();
+        var botNames = new List<string>();
+        var auths = new List<Action>();   // switch off browser opening once all sign-ins are done
+        foreach (var platform in runnable) {
+            try {
+                if (platform == "twitch") {
+                    string clientId = cfg.ClientId != "" ? cfg.ClientId : TwitchAuth.DefaultClientId;
+                    var auth = new TwitchAuth(new WebHttp(), new TokenStore(Path.Combine(dir, "token.json")), clientId, Console.WriteLine, sleep);
+                    var signedIn = auth.GetValidToken();
+                    string channel = cfg.ResolveChannel(signedIn.Login);
+                    if (channel == "") { Console.WriteLine("Couldn't tell which channel to join. Set channel= in config.ini."); continue; }
+                    // GetValidToken reloads from token.json, so reconnects pick up a refreshed token.
+                    var chat = new TwitchChat(channel, delegate() { return auth.GetValidToken(); });
+                    botNames.Add("Twitch");
+                    bots.Add(new Bot(cfg, chat, ReadGame, names, now, sleep, delegate() { auth.ForceRefresh(); },
+                        delegate(string m) { Console.WriteLine("[Twitch] " + m); }));
+                    Console.WriteLine("Joining #" + channel + " as " + signedIn.Login + "; command " + cfg.Command);
+                    auths.Add(delegate() { auth.AllowBrowser = false; });
+                } else {
+                    var gauth = new GoogleAuth(new WebHttp(), new TokenStore(Path.Combine(dir, "youtube_token.json")),
+                        cfg.YouTubeClientId, cfg.YouTubeClientSecret, Console.WriteLine, sleep);
+                    gauth.GetValidToken();
+                    Action<string> ylog = delegate(string m) { Console.WriteLine("[YouTube] " + m); };
+                    var ychat = new YouTubeChat(new WebHttp(), delegate() { return gauth.GetValidToken(); },
+                        delegate() { gauth.ForceRefresh(); }, GameReady, cfg.YouTubePollSeconds, ylog, sleep, now);
+                    botNames.Add("YouTube");
+                    bots.Add(new Bot(cfg, ychat, ReadGame, names, now, sleep, delegate() { gauth.ForceRefresh(); }, ylog, "youtube_token.json"));
+                    Console.WriteLine("Watching YouTube chat as your channel; command " + cfg.Command);
+                    auths.Add(delegate() { gauth.AllowBrowser = false; });
+                }
+            } catch (Exception e) {
+                Console.WriteLine((platform == "twitch" ? "Twitch" : "YouTube") + " sign-in failed: " + e.Message);
+            }
         }
+        if (bots.Count == 0) return 1;
+        foreach (var a in auths) a();   // a mid-stream sign-in must not open a browser on stream
 
-        var auth = new TwitchAuth(new WebHttp(), new TokenStore(Path.Combine(dir, "token.json")), clientId,
-            Console.WriteLine, delegate(int s) { Thread.Sleep(s * 1000); });
-        Token signedIn;
-        try { signedIn = auth.GetValidToken(); }
-        catch (Exception e) { Console.WriteLine("Twitch sign-in failed: " + e.Message); return 1; }
-        string channel = cfg.ResolveChannel(signedIn.Login);
-        if (channel == "") { Console.WriteLine("Couldn't tell which channel to join. Set channel= in config.ini."); return 1; }
-
-        // GetValidToken reloads from token.json, so reconnects pick up a refreshed token.
-        var chat = new TwitchChat(channel, delegate() { return auth.GetValidToken(); });
-        var bot = new Bot(cfg, chat, ReadGame, Names.LoadEmbedded(), delegate() { return DateTime.UtcNow; },
-            delegate(int s) { Thread.Sleep(s * 1000); }, delegate() { auth.ForceRefresh(); });
-        Console.WriteLine("Joining #" + channel + " as " + signedIn.Login + "; command " + cfg.Command);
-        auth.AllowBrowser = false;   // a mid-stream sign-in must not open a browser on stream
-        bot.Run();
-        return bot.GaveUp ? 1 : 0;
+        var threads = new List<Thread>();
+        var crashed = new bool[bots.Count];
+        for (int i = 0; i < bots.Count; i++) {
+            int idx = i;
+            var t = new Thread(delegate() {
+                try { bots[idx].Run(); }
+                catch (Exception e) { crashed[idx] = true; Console.WriteLine("[" + botNames[idx] + "] stopped: " + e.Message); }
+            });
+            threads.Add(t);
+            t.Start();
+        }
+        foreach (var t in threads) t.Join();
+        for (int i = 0; i < bots.Count; i++) if (!bots[i].GaveUp && !crashed[i]) return 0;
+        return 1;
     }
 }

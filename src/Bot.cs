@@ -39,13 +39,15 @@ public class Bot {
     readonly Action refreshToken;
     readonly Action<string> log;
     readonly CommandGate gate;
+    readonly string tokenFile;
     volatile bool dropped, stopped;
     public const int MaxAuthFailures = 5;   // consecutive auth-failure disconnects before giving up
     public bool GaveUp { get; private set; }
 
     // refreshToken: called once per auth-failure disconnect (may be null). log: console line sink (never given tokens).
     public Bot(Config c, IChat chat, Func<BuildResult> read, Names n, Func<DateTime> now, Action<int> sleepSeconds,
-               Action refreshToken = null, Action<string> log = null) {
+               Action refreshToken = null, Action<string> log = null, string tokenFile = "token.json") {
+        this.tokenFile = tokenFile;
         cfg = c; this.chat = chat; this.read = read; names = n; this.now = now; this.sleepSeconds = sleepSeconds;
         this.refreshToken = refreshToken; this.log = log ?? Console.WriteLine;
         gate = new CommandGate(c, now);
@@ -120,7 +122,7 @@ public class Bot {
             if ((now() - connectedAt).TotalSeconds >= StableSeconds) { backoff = 1; refreshedThisStreak = false; authFailures = 0; }
             if (!chat.LastDisconnectWasAuthFailure) authFailures = 0;
             else if (++authFailures >= MaxAuthFailures) {
-                log(chat.Name + " keeps rejecting the login. Delete token.json and restart the bot.");
+                log(chat.Name + " keeps rejecting the login. Delete " + tokenFile + " and restart the bot.");
                 GaveUp = true;
                 break;
             }

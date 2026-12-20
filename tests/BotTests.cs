@@ -257,4 +257,16 @@ public static class BotTests {
         T.Eq("Couldn't read the build right now.", chat.Sent[0], "text");
         T.True(logs.Any(l => l.StartsWith("Formatter failed")), "logged");
     }
+
+    public static void Test_Bot_GiveUpNamesTokenFile() {
+        var chat = new FakeChat();
+        var logs = new List<string>();
+        var bot = new Bot(new Config(), chat, NotRunning, Names.LoadEmbedded(), delegate() { return T0; }, delegate(int s) { }, null,
+            delegate(string s) { logs.Add(s); }, "youtube_token.json");
+        chat.AuthFail = true;
+        chat.OnConnect = delegate(int n) { if (n > 50) bot.Stop(); chat.OnReceive = delegate() { chat.Drop(); }; };
+        bot.Run();
+        T.True(logs.Any(l => l.Contains("Delete youtube_token.json and restart")), "names the YouTube token file");
+        T.True(!logs.Any(l => l.Contains("Delete token.json")), "not the Twitch one");
+    }
 }
