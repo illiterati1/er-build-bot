@@ -7,7 +7,7 @@ public class Mem {
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
     [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, IntPtr size, out IntPtr read);
     const int PROCESS_VM_READ = 0x10, PROCESS_QUERY_LIMITED = 0x1000;
-    public IntPtr H; public long Base; public int Size;
+    public IntPtr H; public long Base; public int Size; public int Pid;
 
     public static Mem Attach() {
         var ps = Process.GetProcessesByName("eldenring");
@@ -16,6 +16,7 @@ public class Mem {
         var m = new Mem();
         m.H = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_LIMITED, false, p.Id);
         if (m.H == IntPtr.Zero) throw new Exception("OpenProcess failed");
+        m.Pid = p.Id;
         m.Base = p.MainModule.BaseAddress.ToInt64();
         m.Size = p.MainModule.ModuleMemorySize;
         return m;

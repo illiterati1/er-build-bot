@@ -5,9 +5,22 @@ using System.Text;
 using System.Threading;
 
 public static class Program {
-    // TODO Task 4: replace with GameReader.
-    static BuildResult ReadGame() {
-        return new BuildResult { Status = ReadStatus.NotRunning, Detail = "game reader not built yet" };
+    static readonly GameReader reader = new GameReader();
+    static BuildResult ReadGame() { return reader.Read(); }
+
+    // --dump [--all] [--repeat <secs>]: print what !build would post, without Twitch.
+    static int Dump(string[] args, string cfgPath) {
+        var cfg = File.Exists(cfgPath) ? Config.Load(cfgPath) : Config.Parse("");
+        if (Array.IndexOf(args, "--all") >= 0) cfg.Show = new System.Collections.Generic.List<string>(Config.KnownSections);
+        int at = Array.IndexOf(args, "--repeat"), every = at >= 0 && at + 1 < args.Length ? int.Parse(args[at + 1]) : 0;
+        var names = Names.LoadEmbedded();
+        do {
+            var r = ReadGame();
+            Console.WriteLine(DateTime.Now.ToString("HH:mm:ss") + " " + r.Status + (r.Detail != null ? " (" + r.Detail + ")" : ""));
+            if (r.Status == ReadStatus.Ok) foreach (var msg in Formatter.Format(r.Build, names, cfg)) Console.WriteLine(msg);
+            if (every > 0) Thread.Sleep(every * 1000);
+        } while (every > 0);
+        return 0;
     }
 
     public static int Main(string[] args) {
@@ -15,6 +28,7 @@ public static class Program {
         string dir = AppDomain.CurrentDomain.BaseDirectory;
         string cfgPath = Path.Combine(dir, "config.ini");
         string example = Path.Combine(dir, "config.example.ini");
+        if (Array.IndexOf(args, "--dump") >= 0) return Dump(args, cfgPath);
         if (!File.Exists(cfgPath)) {
             if (File.Exists(example)) {
                 File.Copy(example, cfgPath);
@@ -27,12 +41,13 @@ public static class Program {
         var cfg = Config.Load(cfgPath);
         foreach (var w in cfg.Warnings) Console.WriteLine("Config: " + w);
         if (cfg.Channel == "") { Console.WriteLine("Set channel= in config.ini."); return 1; }
-        if (cfg.ClientId == "" || cfg.ClientId == TwitchAuth.DefaultClientId) {
+        string clientId = cfg.ClientId != "" ? cfg.ClientId : TwitchAuth.DefaultClientId;
+        if (clientId == TwitchAuth.DefaultClientId && clientId.StartsWith("REPLACE")) {
             Console.WriteLine("No Twitch client_id set. Register a Twitch application (public client) and put client_id = ... in config.ini.");
             return 1;
         }
 
-        var auth = new TwitchAuth(new WebHttp(), new TokenStore(Path.Combine(dir, "token.json")), cfg.ClientId,
+        var auth = new TwitchAuth(new WebHttp(), new TokenStore(Path.Combine(dir, "token.json")), clientId,
             Console.WriteLine, delegate(int s) { Thread.Sleep(s * 1000); });
         try { auth.GetValidToken(); }
         catch (Exception e) { Console.WriteLine("Twitch sign-in failed: " + e.Message); return 1; }
