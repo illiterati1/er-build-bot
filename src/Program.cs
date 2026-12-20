@@ -10,7 +10,16 @@ public static class Program {
     static readonly GameReader reader = new GameReader();
     static readonly object gameLock = new object();   // GameReader caches pointers and isn't thread-safe
     static BuildResult ReadGame() { lock (gameLock) { return reader.Read(); } }
-    static bool GameReady() { var r = ReadGame(); return r.Status == ReadStatus.Ok && r.Build != null; }
+    // null when a character is loaded and readable, else a short reason (never contains tokens).
+    static string GameNotReady() {
+        BuildResult r;
+        try { r = ReadGame(); } catch (Exception e) { return "reader failed: " + e.Message; }
+        if (r == null) return "game not running";
+        if (r.Status == ReadStatus.Ok) return r.Build != null ? null : "no character loaded";
+        if (r.Status == ReadStatus.NoCharacter) return "no character loaded";
+        if (r.Status == ReadStatus.Unsupported) return "unsupported game version";
+        return string.IsNullOrEmpty(r.Detail) ? "game not running" : r.Detail;
+    }
 
     // --dump [--all] [--repeat <secs>]: print what !build would post, without Twitch.
     static int Dump(string[] args, string cfgPath) {
@@ -78,7 +87,7 @@ public static class Program {
         var bots = new List<Bot>();
         var botNames = new List<string>();
         var auths = new List<Action>();   // switch off browser opening once all sign-ins are done
-        foreach (var platform in runnable) {
+        foreach (var platform in Platforms.SignInOrder(runnable)) {
             try {
                 if (platform == "twitch") {
                     string clientId = cfg.ClientId != "" ? cfg.ClientId : TwitchAuth.DefaultClientId;
@@ -99,9 +108,9 @@ public static class Program {
                     gauth.GetValidToken();
                     Action<string> ylog = delegate(string m) { Console.WriteLine("[YouTube] " + m); };
                     var ychat = new YouTubeChat(new WebHttp(), delegate() { return gauth.GetValidToken(); },
-                        delegate() { gauth.ForceRefresh(); }, GameReady, cfg.YouTubePollSeconds, ylog, sleep, now);
+                        delegate() { gauth.ForceRefresh(); }, GameNotReady, cfg.YouTubePollSeconds, ylog, sleep, now);
                     botNames.Add("YouTube");
-                    bots.Add(new Bot(cfg, ychat, ReadGame, names, now, sleep, delegate() { gauth.ForceRefresh(); }, ylog, "youtube_token.json"));
+                    bots.Add(new Bot(cfg.ForYouTube(), ychat, ReadGame, names, now, sleep, delegate() { gauth.ForceRefresh(); }, ylog, "youtube_token.json"));
                     Console.WriteLine("Watching YouTube chat as your channel; command " + cfg.Command);
                     auths.Add(delegate() { gauth.AllowBrowser = false; });
                 }

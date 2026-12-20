@@ -5,6 +5,12 @@ using System.Collections.Generic;
 public static class ProgramTests {
     static Config Cfg(string text) { return Config.Parse(text); }
 
+    public static void Test_Platforms_SignInOrderTwitchFirst() {
+        T.Eq("twitch,youtube", string.Join(",", Platforms.SignInOrder(new List<string> { "youtube", "twitch" }).ToArray()), "swapped");
+        T.Eq("twitch,youtube", string.Join(",", Platforms.SignInOrder(new List<string> { "twitch", "youtube" }).ToArray()), "same");
+        T.Eq("youtube", string.Join(",", Platforms.SignInOrder(new List<string> { "youtube" }).ToArray()), "youtube only");
+    }
+
     public static void Test_Platforms_YouTubeNeedsKeys() {
         var c = Cfg("platforms = twitch, youtube\nclient_id = abc\n");
         var said = new List<string>();

@@ -15,7 +15,7 @@ public static class YouTubeChatTests {
         public List<int> Sleeps = new List<int>();
         public List<string> Logs = new List<string>();
         public int Refreshes;
-        public bool Ready = true;
+        public string NotReady = null;   // reason the game gate gives, null = ready
         public int ReadyCalls;
         public string Access = "ACCESS-YT";
         public YouTubeChat Chat;
@@ -24,7 +24,7 @@ public static class YouTubeChatTests {
             Chat = new YouTubeChat(Http,
                 delegate() { return new Token { AccessToken = Access }; },
                 delegate() { Refreshes++; },
-                delegate() { ReadyCalls++; return Ready; },
+                delegate() { ReadyCalls++; return NotReady; },
                 pollSeconds,
                 delegate(string s) { Logs.Add(s); },
                 delegate(int n) { Sleeps.Add(n); Now = Now.AddSeconds(n); },
@@ -283,9 +283,9 @@ public static class YouTubeChatTests {
         r.Http.On(Poll("CH 1", "p2"), 200, Page("p3", 1000, Text("!build", "backlog-last")));
         r.Http.On(Poll("CH 1", "p3"), 200, Page("p4", 1000, Text("!build", "live")));
         r.Chat.Connect();
-        r.Ready = false;
+        r.NotReady = "no character loaded";
         r.ReceiveFor(30);
-        r.Ready = true;
+        r.NotReady = null;
         while (r.ChatCalls < 2) T.True(r.Chat.Receive(1000) == null, "first priming page");
         var t = r.Now;
         while (r.ChatCalls < 3) T.True(r.Chat.Receive(1000) == null, "second priming page");
@@ -381,14 +381,14 @@ public static class YouTubeChatTests {
         r.Http.On(Poll("CH 1", "p2"), 200, Page("p3", 1000, Text("!build", "live")));
         r.Chat.Connect();
         int after = r.ChatCalls;
-        r.Ready = false;
+        r.NotReady = "no character loaded";
         int receives = 0;
         var end = r.Now.AddSeconds(60);
         while (r.Now < end) { T.True(r.Chat.Receive(1000) == null, "null while paused"); receives++; }
         T.Eq(after, r.ChatCalls, "no chat http while paused");
-        T.Eq(1, r.Logs.Count(l => l == "Game not running: pausing YouTube chat reads"), "pause line once");
+        T.Eq(1, r.Logs.Count(l => l == "Pausing YouTube chat reads: no character loaded"), "pause line once");
         T.True(r.ReadyCalls < receives / 2, "gameReady not called every Receive: " + r.ReadyCalls + "/" + receives);
-        r.Ready = true;
+        r.NotReady = null;
         var m = r.ReceiveFor(60);
         T.True(m != null, "got message");
         T.Eq("live", m.User, "paused-time message skipped");

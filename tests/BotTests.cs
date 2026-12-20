@@ -85,6 +85,19 @@ public static class BotTests {
         T.True(!g.Allow(Msg("!build")), "cooldown from last answered");
     }
 
+    public static void Test_Gate_YouTubeCooldownApplies() {
+        var now = T0;
+        var cfg = Config.Parse("cooldown=30\nyoutube_cooldown=120\n");
+        var yt = new CommandGate(cfg.ForYouTube(), delegate() { return now; });
+        var tw = new CommandGate(cfg, delegate() { return now; });
+        T.True(yt.Allow(Msg("!build")) && tw.Allow(Msg("!build")), "first answered");
+        now = T0.AddSeconds(60);
+        T.True(!yt.Allow(Msg("!build")), "youtube still cooling at 60s");
+        T.True(tw.Allow(Msg("!build")), "twitch uses cooldown (30s)");
+        now = T0.AddSeconds(120);
+        T.True(yt.Allow(Msg("!build")), "youtube answers at 120s");
+    }
+
     public static void Test_Bot_SendsAllParts() {
         var chat = new FakeChat();
         var cfg = new Config(); cfg.Show = new List<string> { "level", "stats", "weapons", "armor", "talismans", "tears", "name", "ammo", "spells", "great_rune" };

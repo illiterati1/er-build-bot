@@ -60,9 +60,12 @@ runs.
 
 **Quota.** Google gives each project 10,000 units a day, and reading chat uses some on every check. The
 bot reads chat only while a character is loaded in Elden Ring, so game-closed time costs nothing. At the
-default 15 seconds that's about 8 hours of game time a day. A lower `youtube_poll_seconds` gives faster
-replies but fewer hours. You can ask Google for more quota in Google Cloud. If the quota runs out, the bot
-says so in its window and tries again every 15 minutes.
+default 15 seconds, reading chat takes about 8 hours of game time a day. A lower `youtube_poll_seconds`
+gives faster replies but fewer hours. Each `!build` answer on YouTube costs about 60 units (3 messages
+of 20 each); `youtube_cooldown` (default 120 seconds) limits how often that can happen. While the bot is
+open but you're not live, it uses about 60 units an hour checking whether you've gone live. You can ask Google for more quota in Google Cloud. If the quota runs out, the bot
+says so in its window and tries again every 15 minutes. Console lines start with
+[Twitch] or [YouTube].
 
 The bot only joins a chat while a broadcast is live. If you end the stream and start another, it attaches
 to the new one by itself. Messages typed before it attached, or while the game was closed, aren't answered.
@@ -81,6 +84,7 @@ to the new one by itself. Messages typed before it attached, or while the game w
 | `platforms` | `twitch` | Where the bot answers: `twitch`, `youtube` or `twitch, youtube`. |
 | `youtube_client_id` | (empty) | Your Google OAuth client ID. See YouTube setup. |
 | `youtube_client_secret` | (empty) | Your Google OAuth client secret. See YouTube setup. |
+| `youtube_cooldown` | `120` | Seconds before the command works again on YouTube (`cooldown` applies to Twitch). Each YouTube answer uses about 60 quota units, so keep this high. |
 | `youtube_poll_seconds` | `15` | Seconds between checks of YouTube chat (minimum 5). Lower = faster replies, but uses up your daily YouTube quota sooner. |
 
 Sections you can put in `show`:

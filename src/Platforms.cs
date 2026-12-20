@@ -3,6 +3,14 @@ using System;
 using System.Collections.Generic;
 
 public static class Platforms {
+    // Twitch first, whatever the order in platforms=: a pending Google device code mustn't hold it up.
+    public static List<string> SignInOrder(List<string> platforms) {
+        var r = new List<string>();
+        if (platforms.Contains("twitch")) r.Add("twitch");
+        foreach (var p in platforms) if (p != "twitch") r.Add(p);
+        return r;
+    }
+
     public static List<string> Runnable(Config c, Action<string> say) {
         var r = new List<string>();
         foreach (var p in c.Platforms) {

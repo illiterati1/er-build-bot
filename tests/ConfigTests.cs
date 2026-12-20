@@ -30,6 +30,19 @@ public static class ConfigTests {
         T.Eq(30, c.CooldownSeconds, "cooldown"); T.Eq(false, c.ModsOnly, "mods_only");
         T.Eq(2, c.Warnings.Count, "warnings");
     }
+    public static void Test_Config_YouTubeCooldown() {
+        T.Eq(120, Config.Parse("").YouTubeCooldownSeconds, "default");
+        T.Eq(45, Config.Parse("youtube_cooldown=45\n").YouTubeCooldownSeconds, "value");
+        T.Eq(0, Config.Parse("youtube_cooldown=0\n").YouTubeCooldownSeconds, "zero ok");
+        foreach (var bad in new[] { "abc", "-5" }) {
+            var c = Config.Parse("youtube_cooldown=" + bad + "\n");
+            T.Eq(120, c.YouTubeCooldownSeconds, "invalid " + bad);
+            T.Eq(1, c.Warnings.Count, "warning " + bad);
+        }
+        var y = Config.Parse("cooldown=10\nyoutube_cooldown=90\n").ForYouTube();
+        T.Eq(90, y.CooldownSeconds, "ForYouTube uses youtube_cooldown");
+        T.Eq(10, Config.Parse("cooldown=10\nyoutube_cooldown=90\n").CooldownSeconds, "original untouched");
+    }
     public static void Test_Config_UnknownKeyWarns() {
         var c = Config.Parse("chanel=x\n");
         T.Eq(1, c.Warnings.Count, "warnings"); T.True(c.Warnings[0].Contains("chanel"), "names key");

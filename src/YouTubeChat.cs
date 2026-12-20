@@ -14,7 +14,7 @@ public class YouTubeChat : IChat {
     const string PostUrl = MessagesUrl + "?part=snippet";
     public const string MsgWaiting = "Waiting for you to go live on YouTube\u2026";
     public const string MsgQuota = "YouTube's daily API quota is used up; it resets at midnight Pacific time. Checking again in 15 minutes.";
-    public const string MsgPaused = "Game not running: pausing YouTube chat reads";
+    public const string MsgPausedPrefix = "Pausing YouTube chat reads: ";
     const int WaitLiveSeconds = 60;
     const int QuotaWaitSeconds = 900;
     const double MaxIntervalSeconds = 120;   // cap for rateLimitExceeded doubling
@@ -25,7 +25,7 @@ public class YouTubeChat : IChat {
     readonly IHttp http;
     readonly Func<Token> token;
     readonly Action forceRefresh;
-    readonly Func<bool> gameReady;
+    readonly Func<string> gameReady;   // null when ready, else why chat reads are paused
     readonly int pollSeconds;
     readonly Action<string> log;
     readonly Action<int> sleepSeconds;
@@ -51,7 +51,7 @@ public class YouTubeChat : IChat {
     public bool IsConnected { get { return connected; } }
 
     // pollSeconds: shortest gap between chat polls (YouTube's pollingIntervalMillis wins if longer).
-    public YouTubeChat(IHttp http, Func<Token> token, Action forceRefresh, Func<bool> gameReady, int pollSeconds,
+    public YouTubeChat(IHttp http, Func<Token> token, Action forceRefresh, Func<string> gameReady, int pollSeconds,
                        Action<string> log, Action<int> sleepSeconds, Func<DateTime> now) {
         this.http = http; this.token = token; this.forceRefresh = forceRefresh; this.gameReady = gameReady;
         this.pollSeconds = Math.Max(1, pollSeconds); this.log = log; this.sleepSeconds = sleepSeconds; this.now = now;
@@ -142,8 +142,9 @@ public class YouTubeChat : IChat {
             SleepMs(Math.Min(timeoutMs, (nextPollAt - t).TotalMilliseconds));
             return null;
         }
-        if (!gameReady()) {
-            if (!paused) log(MsgPaused);
+        string notReady = gameReady();
+        if (notReady != null) {
+            if (!paused) log(MsgPausedPrefix + notReady);
             paused = true;
             primeDue = true;
             nextPollAt = t.AddSeconds(intervalSeconds);

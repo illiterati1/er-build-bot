@@ -20,12 +20,20 @@ public class Config {
     public string YouTubeClientId = "";
     public string YouTubeClientSecret = "";
     public int YouTubePollSeconds = 15;
+    public int YouTubeCooldownSeconds = 120;   // each YouTube post costs API quota, so longer than cooldown
     public List<string> Warnings = new List<string>();
 
     /// <summary>The channel to join: channel= if set, else the signed-in account's own channel.</summary>
     public string ResolveChannel(string login) {
         if (Channel != "") return Channel;
         return string.IsNullOrEmpty(login) ? "" : login.ToLowerInvariant();
+    }
+
+    /// <summary>A copy for the YouTube bot: same settings, but its cooldown is youtube_cooldown.</summary>
+    public Config ForYouTube() {
+        var c = (Config)MemberwiseClone();
+        c.CooldownSeconds = YouTubeCooldownSeconds;
+        return c;
     }
 
     public static Config Load(string path) { return Parse(File.ReadAllText(path)); }
@@ -64,6 +72,11 @@ public class Config {
                     if (!int.TryParse(val, out p)) c.Warnings.Add("youtube_poll_seconds must be a whole number of seconds, got '" + val + "'; using 15");
                     else if (p < 5) { c.Warnings.Add("youtube_poll_seconds must be at least 5; using 5"); c.YouTubePollSeconds = 5; }
                     else c.YouTubePollSeconds = p;
+                    break;
+                case "youtube_cooldown":
+                    int yc;
+                    if (int.TryParse(val, out yc) && yc >= 0) c.YouTubeCooldownSeconds = yc;
+                    else c.Warnings.Add("youtube_cooldown must be a whole number of seconds, got '" + val + "'; using 120");
                     break;
                 default: c.Warnings.Add("Unknown setting '" + key + "' ignored"); break;
             }
