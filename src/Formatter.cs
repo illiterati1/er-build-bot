@@ -7,7 +7,8 @@ public static class Formatter {
     public const int MaxMessage = 500;
     const string Sep = " | ";
 
-    public static List<string> Format(Build b, Names n, Config c) { return Split(Items(b, n, c), MaxMessage); }
+    public static List<string> Format(Build b, Names n, Config c) { return Format(b, n, c, MaxMessage); }
+    public static List<string> Format(Build b, Names n, Config c, int max) { return Split(Items(b, n, c), max); }
 
     public static List<string> Items(Build b, Names n, Config c) {
         var items = new List<string>();

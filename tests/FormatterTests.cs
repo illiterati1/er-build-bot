@@ -32,6 +32,14 @@ public static class FormatterTests {
         T.True(msgs[0].Length <= 500, "first <= 500");
         T.Eq("(2/2) Ammo: Arrow | Spells: Glintstone Pebble | Great Rune: Godrick's Great Rune (active)", msgs[1], "second");
     }
+    public static void Test_Format_MaxParam() {
+        var b = Sample(); b.Left = new[] { 2260010, 9040010, 9000225 }; b.LeftAsh = new[] { -1, 20400, -1 };
+        var c = Cfg("show = name, level, stats, weapons, armor, talismans, tears, ammo, spells, great_rune");
+        var small = Formatter.Format(b, N(), c, 200);
+        T.True(small.Count >= 2, "split: " + small.Count);
+        T.True(small.All(m => m.Length <= 200), "all <= 200");
+        T.Eq(J(Formatter.Format(b, N(), c, 500)), J(Formatter.Format(b, N(), c)), "3-arg is 500");
+    }
     public static void Test_Format_SingleMessageNoPrefix() {
         T.Eq("RL 124", J(Formatter.Format(Sample(), N(), Cfg("show = level"))), "level only");
     }

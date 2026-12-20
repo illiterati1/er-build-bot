@@ -73,7 +73,7 @@ public class Bot {
         if (status == ReadStatus.Ok && r.Build == null) status = ReadStatus.NoCharacter;
         switch (status) {
             case ReadStatus.Ok:
-                try { parts = Formatter.Format(r.Build, names, cfg); }
+                try { parts = Formatter.Format(r.Build, names, cfg, chat.MaxMessage); }
                 catch (Exception e) { log("Formatter failed: " + e); parts = new List<string> { MsgFailed }; status = ReadStatus.NotRunning; detail0 = "formatter error"; }
                 break;
             case ReadStatus.NoCharacter: parts.Add(MsgNoCharacter); break;
@@ -115,12 +115,12 @@ public class Bot {
                 try { RunOnce(1000); } catch (Exception e) { log("Error: " + e.Message); }
             }
             if (stopped) break;
-            log("Disconnected from Twitch: " + chat.LastDisconnectReason + "; reconnecting.");
+            log("Disconnected from " + chat.Name + ": " + chat.LastDisconnectReason + "; reconnecting.");
             reconnecting = true;
             if ((now() - connectedAt).TotalSeconds >= StableSeconds) { backoff = 1; refreshedThisStreak = false; authFailures = 0; }
             if (!chat.LastDisconnectWasAuthFailure) authFailures = 0;
             else if (++authFailures >= MaxAuthFailures) {
-                log("Twitch keeps rejecting the login. Delete token.json and restart the bot.");
+                log(chat.Name + " keeps rejecting the login. Delete token.json and restart the bot.");
                 GaveUp = true;
                 break;
             }

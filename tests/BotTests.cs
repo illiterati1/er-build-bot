@@ -10,6 +10,9 @@ class FakeChat : IChat {
     public int FailConnectsFrom = -1, FailConnectsCount;   // Connect #n (1-based) for n in [From, From+Count) throws
     public bool AuthFail;
     public string Reason = "";
+    public string Name { get; set; }
+    public int MaxMessage { get; set; }
+    public FakeChat() { Name = "Fake"; MaxMessage = 500; }
     public Action<int> OnConnect;
     public Action OnReceive;
     public event Action Disconnected;
@@ -137,6 +140,31 @@ public static class BotTests {
         T.Eq(4, chat.Connects, "connects");
         T.Eq("1,2,4", string.Join(",", sleeps.Select(s => s.ToString()).ToArray()), "backoff");
         T.True(logs.Any(l => l.Contains("RECONNECT from server")), "reason logged");
+    }
+
+    public static void Test_Bot_SplitsToChatMaxMessage() {
+        var chat = new FakeChat { MaxMessage = 200 };
+        var cfg = new Config(); cfg.Show = new List<string> { "level", "stats", "weapons", "armor", "talismans", "tears", "name", "ammo", "spells", "great_rune" };
+        var b = Valid();
+        b.Armor = new[] { 680000, 930100, 790200, 790300 };
+        b.Talismans = new[] { 1231, 2081, 1250, 2160 };
+        b.Tears = new[] { 11000, 11011 };
+        var bot = MakeBot(cfg, chat, delegate() { return new BuildResult { Status = ReadStatus.Ok, Build = b }; }, delegate() { return T0; }, delegate(int s) { }, null);
+        chat.Inbox.Add(Msg("!build"));
+        bot.RunOnce(0);
+        T.True(chat.Sent.Count >= 2, "split into several: " + chat.Sent.Count);
+        T.True(chat.Sent.All(m => m.Length <= 200), "all <= 200");
+    }
+
+    public static void Test_Bot_DisconnectLogNamesPlatform() {
+        var chat = new FakeChat { Name = "YouTube" };
+        var logs = new List<string>();
+        Bot bot = null;
+        bot = MakeBot(new Config(), chat, NotRunning, delegate() { return T0; }, delegate(int s) { }, null, delegate(string s) { logs.Add(s); });
+        chat.OnConnect = delegate(int n) { if (n == 2) bot.Stop(); };
+        chat.OnReceive = delegate() { chat.Drop(); };
+        bot.Run();
+        T.True(logs.Any(l => l.Contains("Disconnected from YouTube")), "log names platform");
     }
 
     public static void Test_Bot_BackoffCapsAt60() {

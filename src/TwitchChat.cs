@@ -18,6 +18,8 @@ public class ChatMessage {
 }
 
 public interface IChat {
+    string Name { get; }       // "Twitch" / "YouTube", for console logs
+    int MaxMessage { get; }    // longest chat message in characters
     void Connect();
     bool IsConnected { get; }
     ChatMessage Receive(int timeoutMs); // null on timeout
@@ -152,6 +154,8 @@ public class SendPacer {
 }
 
 public class TwitchChat : IChat {
+    public string Name { get { return "Twitch"; } }
+    public int MaxMessage { get { return 500; } }
     const string Host = "irc.chat.twitch.tv";
     const int Port = 6697;
     const int ReadTimeoutMs = 6 * 60 * 1000;   // Twitch PINGs about every 5 min
