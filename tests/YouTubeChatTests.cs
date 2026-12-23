@@ -417,10 +417,15 @@ public static class YouTubeChatTests {
         T.Eq(after, r.ChatCalls, "no chat http while paused");
         T.Eq(1, r.Logs.Count(l => l == "Pausing YouTube chat reads: no character loaded"), "pause line once");
         T.True(r.ReadyCalls < receives / 2, "gameReady not called every Receive: " + r.ReadyCalls + "/" + receives);
+        r.NotReady = "eldenring.exe not running";
+        end = r.Now.AddSeconds(60);
+        while (r.Now < end) r.Chat.Receive(1000);
+        T.Eq(1, r.Logs.Count(l => l == "Pausing YouTube chat reads: eldenring.exe not running"), "new reason logged once");
         r.NotReady = null;
         var m = r.ReceiveFor(60);
         T.True(m != null, "got message");
         T.Eq("live", m.User, "paused-time message skipped");
+        T.Eq(1, r.Logs.Count(l => l == YouTubeChat.MsgResumed), "resume line once");
     }
 
     public static void Test_YT_BotEndToEnd() {

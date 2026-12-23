@@ -15,6 +15,7 @@ public class YouTubeChat : IChat {
     public const string MsgWaiting = "Waiting for you to go live on YouTube\u2026";
     public const string MsgQuota = "YouTube's daily API quota is used up; it resets at midnight Pacific time. Checking again in 15 minutes.";
     public const string MsgPausedPrefix = "Pausing YouTube chat reads: ";
+    public const string MsgResumed = "Resuming YouTube chat reads.";
     const int WaitLiveSeconds = 60;
     const int QuotaWaitSeconds = 900;
     const double MaxIntervalSeconds = 120;   // cap for rateLimitExceeded doubling
@@ -37,7 +38,7 @@ public class YouTubeChat : IChat {
     string pageToken = "";
     DateTime nextPollAt;
     double intervalSeconds;   // pollSeconds, doubled on each rateLimitExceeded for this chat
-    bool paused;              // game not ready at the last poll slot (pause line logged)
+    string pausedReason;      // why reads are paused (last logged), null when reading
     bool primeDue;            // next poll is a priming poll (after a pause, or more backlog pages)
     bool connected;
     int errorStreak;          // unexpected non-2xx polls in a row
@@ -63,7 +64,7 @@ public class YouTubeChat : IChat {
     public void Connect() {
         connected = false;
         inbox.Clear();
-        chatId = ""; pageToken = ""; paused = false; primeDue = false;
+        chatId = ""; pageToken = ""; pausedReason = null; primeDue = false;
         intervalSeconds = pollSeconds;
         errorStreak = 0; primePages = 0;
         lastAuthFail = false;
@@ -144,14 +145,15 @@ public class YouTubeChat : IChat {
         }
         string notReady = gameReady();
         if (notReady != null) {
-            if (!paused) log(MsgPausedPrefix + notReady);
-            paused = true;
+            if (notReady != pausedReason) log(MsgPausedPrefix + notReady);
+            pausedReason = notReady;
             primeDue = true;
             nextPollAt = t.AddSeconds(intervalSeconds);
             SleepMs(timeoutMs);
             return null;
         }
-        paused = false;
+        if (pausedReason != null) log(MsgResumed);
+        pausedReason = null;
         bool priming = primeDue;
         primeDue = false;
         int status;
