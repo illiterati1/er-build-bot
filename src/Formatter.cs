@@ -5,10 +5,9 @@ using System.Linq;
 
 public static class Formatter {
     public const int MaxMessage = 500;
-    const string Sep = " | ";
 
     public static List<string> Format(Build b, Names n, Config c) { return Format(b, n, c, MaxMessage); }
-    public static List<string> Format(Build b, Names n, Config c, int max) { return Split(Items(b, n, c), max); }
+    public static List<string> Format(Build b, Names n, Config c, int max) { return Split(Items(b, n, c), max, c.Separator); }
 
     public static List<string> Items(Build b, Names n, Config c) {
         var items = new List<string>();
@@ -55,27 +54,28 @@ public static class Formatter {
     }
 
     /// <summary>
-    /// Packs items into messages of at most max chars, joined by " | ". With more than one message each
+    /// Packs items into messages of at most max chars, joined by the separator with a space on each side. With more than one message each
     /// starts "(i/n) ", counted in max. Items too long for one message break between their names,
     /// the rest continuing as "Label (cont.): ...".
     /// </summary>
-    public static List<string> Split(List<string> items, int max) {
+    public static List<string> Split(List<string> items, int max, string separator = Config.DefaultSeparator) {
+        string sep = " " + separator + " ";
         if (items.Count == 0) return new List<string>();
-        string whole = string.Join(Sep, items);
+        string whole = string.Join(sep, items);
         if (whole.Length <= max) return new List<string> { whole };
         for (int digits = 1; ; digits++) {
             int budget = max - (2 * digits + 4); // "(" + i + "/" + n + ") "
-            var bodies = Pack(items.SelectMany(it => Chunk(it, budget)).ToList(), budget);
+            var bodies = Pack(items.SelectMany(it => Chunk(it, budget)).ToList(), budget, sep);
             if (bodies.Count.ToString().Length > digits) continue;
             return bodies.Select((m, i) => "(" + (i + 1) + "/" + bodies.Count + ") " + m).ToList();
         }
     }
 
-    static List<string> Pack(List<string> pieces, int budget) {
+    static List<string> Pack(List<string> pieces, int budget, string sep) {
         var msgs = new List<string>(); string cur = null;
         foreach (var p in pieces) {
             if (cur == null) cur = p;
-            else if (cur.Length + Sep.Length + p.Length <= budget) cur += Sep + p;
+            else if (cur.Length + sep.Length + p.Length <= budget) cur += sep + p;
             else { msgs.Add(cur); cur = p; }
         }
         if (cur != null) msgs.Add(cur);

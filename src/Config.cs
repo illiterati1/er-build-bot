@@ -14,6 +14,8 @@ public class Config {
     public int CooldownSeconds = 30;
     public bool ModsOnly = false;
     public List<string> Show = ParseShow(DefaultShow, null);
+    public const string DefaultSeparator = "|";
+    public string Separator = DefaultSeparator;   // between sections; the formatter puts a space on each side
     public bool MarkActive = false;
     public string ClientId = "";
     public List<string> Platforms = new List<string> { "twitch" };
@@ -63,6 +65,10 @@ public class Config {
                         c.Warnings.Add("show= has no known sections; using the default: " + DefaultShow);
                         c.Show = ParseShow(DefaultShow, null);
                     }
+                    break;
+                case "separator":
+                    if (val != "") c.Separator = val;
+                    else c.Warnings.Add("separator is empty; using " + DefaultSeparator);
                     break;
                 case "client_id": c.ClientId = val; break;
                 case "platforms": c.Platforms = ParsePlatforms(val, c.Warnings); break;

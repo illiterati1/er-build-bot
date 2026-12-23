@@ -43,6 +43,13 @@ public static class ConfigTests {
         T.Eq(90, y.CooldownSeconds, "ForYouTube uses youtube_cooldown");
         T.Eq(10, Config.Parse("cooldown=10\nyoutube_cooldown=90\n").CooldownSeconds, "original untouched");
     }
+    public static void Test_Config_Separator() {
+        T.Eq("|", Config.Parse("").Separator, "default");
+        T.Eq("\u2022", Config.Parse("separator = \u2022\n").Separator, "value");
+        T.Eq("~", Config.Parse("separator = ~\n").ForYouTube().Separator, "YouTube copy keeps it");
+        var c = Config.Parse("separator =\n");
+        T.Eq("|", c.Separator, "empty -> default"); T.Eq(1, c.Warnings.Count, "empty warns");
+    }
     public static void Test_Config_UnknownKeyWarns() {
         var c = Config.Parse("chanel=x\n");
         T.Eq(1, c.Warnings.Count, "warnings"); T.True(c.Warnings[0].Contains("chanel"), "names key");

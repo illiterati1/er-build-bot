@@ -71,6 +71,16 @@ public static class FormatterTests {
         T.Eq("Tarnished | RL 124", J(Formatter.Format(Sample(), N(), Cfg("show = name, level"))), "name");
     }
 
+    public static void Test_Format_Separator() {
+        T.Eq("Tarnished \u2022 RL 124", J(Formatter.Format(Sample(), N(), Cfg("show = name, level\nseparator = \u2022"))), "custom");
+    }
+    public static void Test_Format_LongSeparatorCountedInMax() {
+        var msgs = Formatter.Format(Sample(), N(), Cfg("separator = <=====>"), 200);
+        T.True(msgs.Count >= 2 && msgs.Any(m => m.Contains(" <=====> ")), "split, separator used: " + J(msgs));
+        T.True(msgs.All(m => m.Length <= 200), "all <= 200");
+        T.True(!J(msgs).Contains("|"), "no default separator left");
+    }
+
     static List<string> LongItems(int count, int len) {
         return Enumerable.Range(0, count).Select(i => ("Item" + i + ": ") + new string((char)('a' + i % 26), len)).ToList();
     }

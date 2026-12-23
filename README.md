@@ -79,6 +79,7 @@ to the new one by itself. Messages typed before it attached, or while the game w
 | `cooldown` | `30` | Seconds before the command works again. Repeats during this time are ignored. |
 | `mods_only` | `false` | `true` = only moderators and you can use the command. |
 | `show` | `level, stats, weapons, armor, talismans, tears` | What the bot shows, in this order. |
+| `separator` | <code>&#124;</code> | What goes between sections: any character or text, such as `•` or `//`. The bot adds a space on each side. |
 | `mark_active` | `false` | `true` = marks the weapon in each hand that's currently held, with a `*`. |
 | `client_id` | (built in) | Only if you registered your own Twitch application. |
 | `platforms` | `twitch` | Where the bot answers: `twitch`, `youtube` or `twitch, youtube`. |
